@@ -466,6 +466,13 @@
   #cine-title { font-size:clamp(22px,5vw,62px); font-weight:750; line-height:1.08; margin:6px 0; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
   #cine-meta,#cine-clock { font-size:clamp(10px,1.4vw,16px); color:#dedede; }
   #cine-overview { max-width:900px; margin:9px 0; font-size:clamp(11px,1.6vw,19px); line-height:1.45; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #cine-cast { display:flex; gap:clamp(8px,2vw,24px); margin:10px 0; flex-wrap:wrap; }
+  #cine-cast .cine-person { display:flex; align-items:center; gap:7px; flex:1 1 100px; max-width:220px; min-width:0; }
+  #cine-cast img { width:clamp(24px,4.5vw,48px); height:clamp(24px,4.5vw,48px); border-radius:50%; object-fit:cover; }
+  #cine-cast .cine-person span { min-width:0; }
+  #cine-cast b,#cine-cast i { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(10px,1.3vw,15px); }
+  #cine-cast i { color:#c6c9ce; font-style:normal; font-weight:400; font-size:clamp(9px,1.1vw,13px); }
+  @media(max-height:320px){#cine-cast{margin:4px 0;gap:6px}#cine-cast .cine-person{flex-basis:70px}#cine-cast img{width:24px;height:24px}}
   #cine-actions { display:flex; gap:10px; margin:10px 0; }
   #cine button,#ask button { pointer-events:auto; border:0; border-radius:8px; padding:8px 14px; font:600 clamp(11px,1.5vw,16px) -apple-system,sans-serif; cursor:pointer; color:white; background:#353840; }
   #cine button:focus-visible,#ask button:focus-visible { outline:2px solid white; outline-offset:2px; }
@@ -508,6 +515,7 @@
     <img id="cine-art" alt="" style="display:none">
     <div id="cine-copy">
       <div id="cine-series"></div><div id="cine-title"></div><div id="cine-meta"></div><div id="cine-overview"></div>
+      <div id="cine-cast" aria-label="Cast" style="display:none"></div>
       <div id="cine-actions"><button id="cine-resume" data-clickable>▶ Resume</button><button id="cine-next-button" data-clickable>Up Next</button></div>
       <div id="cine-next" style="display:none"></div>
       <div id="cine-progress"><div id="cine-track" role="progressbar" aria-label="Playback progress"><div id="cine-fill"></div></div><div id="cine-clock"></div></div>
@@ -704,7 +712,22 @@ function applyCineProgress(p){
   ui("cine-track").setAttribute("aria-valuenow",String(Math.round(pct)));
   ui("cine-clock").textContent=dur>0?clock(Math.min(pos,dur))+" / "+clock(dur):"Duration unavailable";
 }
-function hideCinematic(){ui("cine").style.display="none";ui("cine-next").style.display="none";}
+function hideCinematic(){ui("cine").style.display="none";ui("cine-next").style.display="none";renderCinematicCast([]);}
+function renderCinematicCast(people){
+  var row=ui("cine-cast");row.textContent="";
+  var cast=Array.isArray(people)?people.filter(function(c){return c&&c.name;}).slice(0,4):[];
+  row.style.display=cast.length?"flex":"none";
+  cast.forEach(function(c){
+    var person=document.createElement("div");person.className="cine-person";
+    var photo=String(c.photo||"");
+    if(/^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[A-Za-z0-9_./%-]+$/i.test(photo)){
+      var img=document.createElement("img");img.src=photo;img.alt="";person.appendChild(img);
+    }
+    var copy=document.createElement("span"),name=document.createElement("b"),role=document.createElement("i");
+    name.textContent=String(c.name);role.textContent=String(c.role||"").replace(/\s*\((voice|uncredited|archive footage)\)/gi,"").split(" / ")[0];
+    copy.appendChild(name);copy.appendChild(role);person.appendChild(copy);row.appendChild(person);
+  });
+}
 function renderCinematic(d){
   var o=d.cineOptions||{}, art=ui("cine-art");
   ui("cine-series").textContent=d.isMovie?"":d.showTitle||"";
@@ -712,6 +735,7 @@ function renderCinematic(d){
   ui("cine-meta").textContent=[d.code,d.airDate,d.rating?"★ "+d.rating:""].filter(Boolean).join(" · ");
   ui("cine-overview").textContent=d.overview||"";
   ui("cine-overview").style.display=o.synopsis===false?"none":"";
+  renderCinematicCast(d.cast);
   if(o.artwork&&safePoster(d.posterUrl)){art.src=d.posterUrl;art.style.display="";}
   else {art.removeAttribute("src");art.style.display="none";}
   ui("cine-actions").style.display=o.controls===false?"none":"flex";
