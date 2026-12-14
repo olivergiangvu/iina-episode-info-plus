@@ -8,6 +8,8 @@ Maintained as an independent fork of [Zain Imam's Episode Info](https://github.c
 
 ## Episode Info Plus features
 
+**Installed beta observation (2026-12-14):** the audited Mac has `1.3.5-beta.2` (`ghVersion` 30), matching the [beta source tag](https://github.com/olivergiangvu/iina-episode-info-plus/tree/v1.3.5-beta.2). This is not the published Stable; the installable package and protected-feature acceptance still require verification. Do not downgrade a working beta solely to match the stable version label. Proposed next stable: `1.3.6`, `ghVersion` greater than 30, subject to the release policy.
+
 **Current Stable: [v1.3.5](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.5)** — promoted 12 November 2026 after CI and user-reported Mac verification. Restores verified TMDB poster artwork in native macOS Now Playing via mpv attached pictures, preserves v1.3.4 matching and adds permanent package/regression gates. [Release notes](docs/releases/v1.3.5.md). v1.3.4 is retained as a historical, non-compliant prerelease, not recommended for installation.
 
 **Historical v1.3.4 — year-aware StremThru filenames and AIOStreams HLS title recognition.** In addition to the beta.1 release-year and episode verification, this release supports a clean IINA player label such as `Hell Barrister · S01E01 · Episode 1` for opaque HLS streams, without treating random `.m3u8` tokens as movie titles. A provider must still verify the exact episode. Field-tested with AIOStreams and IINA. [Full release notes](docs/releases/v1.3.4.md).
