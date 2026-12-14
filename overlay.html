@@ -588,6 +588,19 @@ function applyBackgroundShade(value) {
 }
 
 // Episode data from main.js
+// Native PiP text metrics: local only; no DOM changes or playback actions.
+iina.onMessage("pipMeasureSynopsis", function(d) {
+  if (!d || !Number.isInteger(d.id) || !Array.isArray(d.codes) || d.codes.length>512) return;
+  if (d.codes.some(function(c){return !Number.isInteger(c)||c<0||c>0x10ffff;})) return;
+  try {
+    var ctx=document.createElement("canvas").getContext("2d");
+    if(!ctx)return;
+    ctx.font='100px "Helvetica Neue", Helvetica, sans-serif';
+    var widths=d.codes.map(function(c){return ctx.measureText(String.fromCodePoint(c)).width;});
+    iina.postMessage("pipMeasuredSynopsis",{id:d.id,widths:widths});
+  }catch(e){}
+});
+
 iina.onMessage("showData", function(d) {
   // Update background shade first
   if (typeof d.bgOpacity === "number") {

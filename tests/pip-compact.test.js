@@ -33,7 +33,7 @@ assert(main.includes('if(!pipLive)return;'));
 const a=main.indexOf("function refreshPipCompact(){"),b=main.indexOf("function refreshTrackerStatus(",a);
 assert(a>=0&&b>a);
 let renderCount=0,clearCount=0,statusReads=0;
-const ctx=vm.createContext({pipLive:false,pipActive:true,cineOptions:{pip:true,tracker:true},overlayEnabled:true,cardVisible:true,currentEpisode:d,core:{status:{paused:true}},pipCompact:{clear:()=>clearCount++,render:()=>renderCount++},currentTrackerStatus:()=>{statusReads++;return status;},cinematicProgress:()=>progress});
+const ctx=vm.createContext({refreshPipSkipHint:()=>{},pipLive:false,pipActive:true,cineOptions:{pip:true,tracker:true},overlayEnabled:true,cardVisible:true,currentEpisode:d,core:{status:{paused:true}},pipCompact:{clear:()=>clearCount++,render:()=>renderCount++},currentTrackerStatus:()=>{statusReads++;return status;},cinematicProgress:()=>progress});
 vm.runInContext(main.slice(a,b),ctx);
 ctx.refreshPipCompact();assert.equal(renderCount,0);assert.equal(clearCount,0);assert.equal(statusReads,0);
 ctx.pipLive=true;ctx.refreshPipCompact();assert.equal(renderCount,1);

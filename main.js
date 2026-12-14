@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.4.1-beta.1 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.5.0-rc.3 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -9,7 +9,14 @@ const episodePlusNP = require("./epplus-now-playing.js");
 const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
 const peerIdentity = require("./shared-verified-identity.js");
-const pipCompact = require("./pip-compact.js").create(iina.mpv);
+const pipSynopsis = require("./pip-rich.js").createSynopsisMeasure(function(request){overlay.postMessage("pipMeasureSynopsis",request);});
+const pipCompact = require("./pip-compact.js").create(iina.mpv, {
+  utils: utils, file: file, http: iina.http, rich: true,
+  measureSynopsis: function(value){return pipSynopsis.get(value);},
+  getPoster: function(info) { return nowPlayingProbe && nowPlayingProbe.getCachedPoster(info); },
+  log: function(msg) { iina.console.log("[EpInfo] PiP bitmap: " + msg); }
+});
+const pipSkipHint = require("./pip-skip-hint.js").create(iina.mpv);
 var pipActive=false,pipLive=false;
 var peerGeneration=0;
 peerIdentity.suspend();
@@ -693,6 +700,7 @@ function showSkip(seg) {
   overlay.postMessage("showSkip", { label: SEGMENT_LABELS[seg.kind] || "Skip" });
   syncOverlay();
   // syncOverlay owns hit-testing.
+  refreshPipSkipHint();
 }
 
 // Reachable from the overlay button, the Plugins menu and Alt+S.
@@ -735,6 +743,7 @@ function hideSkip() {
   skipVisible = false;
   overlay.postMessage("hideSkip", {});
   syncOverlay();
+  refreshPipSkipHint();
 }
 
 // Follows time-pos instead of a timer, which would drift while paused or after a seek
@@ -1984,8 +1993,8 @@ function cardCastFor(d) {
   var path = d.isMovie ? "/movie/" + d.tmdbId + "/credits"
     : "/tv/" + d.tmdbId + "/season/" + d.season + "/episode/" + d.episode + "/credits";
   return alTmdb(path, {}, 168, function(c) {
-    return (c.cast || []).concat(c.guest_stars || []).filter(function(p) { return p && p.profile_path; }).slice(0, 4)
-      .map(function(p) { return { name: p.name || "", role: p.character || "", photo: "https://image.tmdb.org/t/p/w185" + p.profile_path }; });
+    return (c.cast || []).concat(c.guest_stars || []).filter(function(p) { return p && p.name; }).slice(0, 4)
+      .map(function(p) { return { name: p.name || "", role: p.character || "", photo: p.profile_path ? "https://image.tmdb.org/t/p/w185" + p.profile_path : "" }; });
   });
 }
 
@@ -2080,11 +2089,19 @@ var trackerStatusSignature="";
 function currentTrackerStatus(){
   return peerIdentity.readStatus(iina.mpv,localPeerIdentity());
 }
+// Read-only native PiP skip cue. Never intercept mouse events or seek automatically.
+function refreshPipSkipHint(){
+  if(!pipLive)return;
+  if(!pipActive||!cineOptions.pip||!skipEnabled||!skipVisible||!activeSegment||core.status.paused){pipSkipHint.clear();return;}
+  pipSkipHint.render(activeSegment);
+}
 // Reuse the existing local discovery tick, no provider polling or new timers.
 function refreshPipCompact(){
   if(!pipLive)return;
+  refreshPipSkipHint();
   if(!pipActive||!cineOptions.pip||!overlayEnabled||!cardVisible||!currentEpisode||!core.status.paused){pipCompact.clear();return;}
-  pipCompact.render(currentEpisode,cineOptions.tracker!==false?currentTrackerStatus():null,cinematicProgress());
+  var richCast = typeof cardExtras !== "undefined" && cardCast && cardExtras.key === extrasKey(currentEpisode) ? cardExtras.cast : null;
+  pipCompact.render(currentEpisode,cineOptions.tracker!==false?currentTrackerStatus():null,cinematicProgress(),{synopsis:cineOptions.synopsis!==false,cast:richCast});
 }
 function refreshTrackerStatus(force){
   var inspection=peerIdentity.inspectStatus(iina.mpv,localPeerIdentity()),status=inspection.status,sig=JSON.stringify([status,inspection.reason,alTmdbMetrics]);
@@ -2945,6 +2962,7 @@ var overlayHandlersRegistered = false;
 function registerOverlayHandlers() {
   if (overlayHandlersRegistered) return;   // never stack duplicates
   overlayHandlersRegistered = true;
+  overlay.onMessage("pipMeasuredSynopsis",function(value){pipSynopsis.accept(value);});
   overlay.onMessage("closeOverlay", function() { hideOverlay(); });
   overlay.onMessage("skipSegment", function() { skipNow("button"); });
   overlay.onMessage("cineResume",resumeCinematic);
@@ -2966,6 +2984,7 @@ try {menu.addItem(menu.item("Use confirmed Trakt+ match",function(){requestTrakt
 
 // Events
 event.on("iina.window-loaded", function() {
+  pipSynopsis.reset();
   overlay.loadFile("overlay.html");
   overlayClickState = null;
   syncOverlay();
@@ -2975,7 +2994,7 @@ event.on("iina.window-loaded", function() {
 });
 
 event.on("iina.file-loaded", function() {
-  pipLive=true;pipCompact.start();
+  pipLive=true;pipCompact.start();pipSkipHint.start();
   peerIdentity.resume();
   invalidatePeer();
   ++autoRequestSequence;
@@ -3009,6 +3028,7 @@ event.on("iina.file-loaded", function() {
 });
 
 event.on("mpv.pause.changed", function() {
+  refreshPipSkipHint();
   if (core.status.paused) {
     if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
     if (!overlayEnabled) return;
@@ -3027,7 +3047,7 @@ event.on("mpv.pause.changed", function() {
 });
 
 event.on("iina.pip.changed",function(on){pipActive=on===true;refreshPipCompact();});
-function suspendPipCompact(){pipLive=false;pipCompact.suspend();}
+function suspendPipCompact(){pipLive=false;pipCompact.suspend();pipSkipHint.suspend();}
 event.on("iina.file-started",suspendPipCompact);
 event.on("mpv.end-file",function(){suspendPipCompact();peerIdentity.suspend();invalidatePeer();stopPeerDiscovery();});
 // Shutdown can arrive after IINA has already destroyed its native mpv handle.

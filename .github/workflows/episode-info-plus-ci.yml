@@ -1,7 +1,7 @@
 name: Episode Info Plus CI
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/v1.5.0-pip-rich-metadata"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -27,6 +27,9 @@ jobs:
           node --check aio-identity-sidecar.js
           node --check shared-verified-identity.js
           node --check pip-compact.js
+          node --check pip-bitmap.js
+          node --check pip-rich.js
+          node --check pip-skip-hint.js
           node --check tests/aio-identity-sidecar.test.js
           node --check tests/aio-sidecar-integration.test.js
           node --check tests/learned-episode-identity.test.js
@@ -52,6 +55,9 @@ jobs:
           node tests/assisted-identity-ux.test.js
           node tests/playback-intelligence.test.js
           node tests/pip-compact.test.js
+          node tests/pip-bitmap.test.js
+          node tests/pip-rich.test.js
+          node tests/pip-skip-hint.test.js
       - name: Permanent capability and native Now Playing regression gates
         run: |
           node tests/release-capabilities.test.js
@@ -62,7 +68,7 @@ jobs:
           mkdir -p dist
           V="$(node -p 'require("./Info.json").version')"
           OUT="dist/Episode-Info-Plus-$V.iinaplgz"
-          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js pip-compact.js sidebar.html overlay.html LICENSE
+          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js pip-compact.js pip-bitmap.js pip-rich.js pip-skip-hint.js sidebar.html overlay.html LICENSE
           unzip -tq "$OUT"
           node scripts/verify-plugin-package.js "$OUT"
       - uses: actions/upload-artifact@v4
@@ -72,7 +78,7 @@ jobs:
           retention-days: 30
 
   publish_verified_stable:
-    # One-time v1.4.1 promotion after CI + Mac acceptance documented in the promotion PR.
+    # One-time v1.5.0 promotion after CI + Mac acceptance documented in the promotion PR.
     # Future versions require a separately reviewed promotion PR; a routine
     # main push cannot silently become a new Stable.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'olivergiangvu/iina-episode-info-plus'
@@ -89,44 +95,86 @@ jobs:
         with:
           name: episode-info-plus-ci-package
           path: dist
-      - name: Publish owner-accepted v1.4.1 Stable
+      - name: Publish owner-accepted v1.5.0 Stable
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           V="$(node -p 'require("./Info.json").version')"
-          if [ "$V" != "1.4.1" ]; then
-            echo "No release: $V is not explicitly accepted v1.4.1"
+          if [ "$V" != "1.5.0" ]; then
+            echo "No release: $V is not explicitly accepted v1.5.0"
             exit 0
           fi
-          test "$(node -p 'require("./Info.json").ghVersion')" = 48
-          ARTIFACT="dist/Episode-Info-Plus-1.4.1.iinaplgz"
+          test "$(node -p 'require("./Info.json").ghVersion')" = 54
+          ARTIFACT="dist/Episode-Info-Plus-1.5.0.iinaplgz"
           test -s "$ARTIFACT"
           node scripts/verify-plugin-package.js "$ARTIFACT"
-          if gh release view v1.4.1 >/dev/null 2>&1; then
+          # Verify the accepted RC package against the Stable candidate. Only manifest version fields may differ.
+          RC="$(mktemp -d)"
+          trap 'rm -rf "$RC"' EXIT
+          gh release download v1.5.0-rc.3 --pattern 'Episode-Info-Plus-1.5.0-rc.3.iinaplgz' --dir "$RC"
+          gh release download v1.5.0-rc.3 --pattern SHA256SUMS.txt --dir "$RC"
+          (cd "$RC" && sha256sum -c SHA256SUMS.txt)
+          unzip -q "$RC/Episode-Info-Plus-1.5.0-rc.3.iinaplgz" -d "$RC/accepted"
+          unzip -q "$ARTIFACT" -d "$RC/stable"
+          node -e 'const fs=require("fs"),a=process.argv[1],b=process.argv[2],x=JSON.parse(fs.readFileSync(a)),y=JSON.parse(fs.readFileSync(b));require("node:assert/strict").equal(x.version,"1.5.0-rc.3");require("node:assert/strict").equal(x.ghVersion,53);x.version="1.5.0";x.ghVersion=54;require("node:assert/strict").deepEqual(x,y);fs.writeFileSync(a,fs.readFileSync(b))' "$RC/accepted/Info.json" "$RC/stable/Info.json"
+          diff -r "$RC/accepted" "$RC/stable"
+          if gh release view v1.5.0 >/dev/null 2>&1; then
             echo "Stable already published; retaining immutable release."
             exit 0
           fi
-          if git ls-remote --exit-code --tags origin refs/tags/v1.4.1 >/dev/null 2>&1; then
+          if git ls-remote --exit-code --tags origin refs/tags/v1.5.0 >/dev/null 2>&1; then
             echo "Existing tag without release; stop for operator review."
             exit 1
           fi
           sha256sum "$ARTIFACT" | sed "s|dist/||" > dist/SHA256SUMS.txt
-          gh release create v1.4.1 "$ARTIFACT" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus v1.4.1 — Stable" --notes-file docs/releases/v1.4.1.md --latest
+          gh release create v1.5.0 "$ARTIFACT" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus v1.5.0 — Stable" --notes-file docs/releases/v1.5.0.md --latest
       - name: Verify published release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [ "$(node -p 'require("./Info.json").version')" = "1.4.1" ] || exit 0
-          gh release view v1.4.1 --json tagName,isDraft,isPrerelease --jq 'select(.tagName=="v1.4.1" and .isDraft==false and .isPrerelease==false)|.tagName' | grep -Fx v1.4.1
+          [ "$(node -p 'require("./Info.json").version')" = "1.5.0" ] || exit 0
+          gh release view v1.5.0 --json tagName,isDraft,isPrerelease --jq 'select(.tagName=="v1.5.0" and .isDraft==false and .isPrerelease==false)|.tagName' | grep -Fx v1.5.0
           CHECK="$(mktemp -d)"
           trap 'rm -rf "$CHECK"' EXIT
-          gh release download v1.4.1 --pattern 'Episode-Info-Plus-1.4.1.iinaplgz' --dir "$CHECK"
-          node scripts/verify-plugin-package.js "$CHECK/Episode-Info-Plus-1.4.1.iinaplgz"
-          unzip -q "$CHECK/Episode-Info-Plus-1.4.1.iinaplgz" -d "$CHECK/published"
-          unzip -q dist/Episode-Info-Plus-1.4.1.iinaplgz -d "$CHECK/candidate"
+          gh release download v1.5.0 --pattern 'Episode-Info-Plus-1.5.0.iinaplgz' --dir "$CHECK"
+          node scripts/verify-plugin-package.js "$CHECK/Episode-Info-Plus-1.5.0.iinaplgz"
+          unzip -q "$CHECK/Episode-Info-Plus-1.5.0.iinaplgz" -d "$CHECK/published"
+          unzip -q dist/Episode-Info-Plus-1.5.0.iinaplgz -d "$CHECK/candidate"
           diff -r "$CHECK/published" "$CHECK/candidate"
-          gh release download v1.4.1 --pattern SHA256SUMS.txt --dir "$CHECK"
+          gh release download v1.5.0 --pattern SHA256SUMS.txt --dir "$CHECK"
           (cd "$CHECK" && sha256sum -c SHA256SUMS.txt)
           echo "PASS: published stable asset matches rebuilt package contents"
+
+  publish_pip_beta:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/v1.5.0-pip-rich-metadata' && github.repository == 'olivergiangvu/iina-episode-info-plus'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: episode-info-plus-ci-package
+          path: dist
+      - name: Publish immutable PiP research prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ "$(node -p 'require("./Info.json").version')" = 1.5.0-rc.3 ] || exit 0
+          test "$(node -p 'require("./Info.json").ghVersion')" = 53
+          TAG=v1.5.0-rc.3
+          ASSET=Episode-Info-Plus-1.5.0-rc.3.iinaplgz
+          test -s "dist/$ASSET"
+          node scripts/verify-plugin-package.js "dist/$ASSET"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Immutable prerelease already exists"; exit 0; fi
+          (cd dist && sha256sum "$ASSET" > SHA256SUMS.txt)
+          gh release create "$TAG" "dist/$ASSET" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus $TAG — Synopsis layout and font metrics" --notes-file docs/releases/v1.5.0-rc.3.md --prerelease --latest=false
+          CHECK="$(mktemp -d)"
+          gh release download "$TAG" --dir "$CHECK"
+          (cd "$CHECK" && sha256sum -c SHA256SUMS.txt)
+          cmp "dist/$ASSET" "$CHECK/$ASSET"
+          gh release view "$TAG" --json isPrerelease,isDraft --jq 'select(.isPrerelease and (.isDraft|not))|.isPrerelease' | grep -Fx true

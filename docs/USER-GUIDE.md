@@ -1,6 +1,6 @@
 # User guide — Episode Info Plus
 
-[Home](../README.md) · [Stable download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.9)
+[Home](../README.md) · [Stable download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.5.0)
 
 ## 1. Install and configure
 
@@ -26,6 +26,10 @@ Select Cinematic under Overlay → Theme. Synopsis, Artwork and Controls can be 
 
 Enable Automatic Lookup and Ask on pause when matching is uncertain to choose verified candidates directly on the video. If no safe candidates are available, use manual search in the sidebar.
 
+### Native PiP rich metadata
+
+Enable **PiP Rich Metadata Overlay**, with Synopsis and Cast as desired. Pause in native PiP to see the metadata card; resume to dismiss it. Poster and cast bitmaps use optional local FFmpeg (`brew install ffmpeg` if needed); missing art or FFmpeg falls back to text. Long descriptions are shortened to fit. During a recognized skip segment, the read-only cue indicates the existing Option+S shortcut. Custom clickable PiP buttons are not supported; shortcut behavior outside active IINA may vary.
+
 ## 4. Share a confirmed match with Trakt+
 
 Install [Trakt Scrobbler Plus](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus) v0.2.11 or later if you want to share a manually confirmed match. After making a manual selection, select **Use confirmed Episode Info+ match** in the Trakt+ plugin menu, review the result and Apply. For the reverse direction, apply Manual Correction in Trakt+, then choose **Use confirmed Trakt+ match** in the EP+ menu. Use the same player and playlist entry within five minutes. Both plugins reverify IDs; unsupported mpv versions or missing proof leave ordinary independent operation unchanged. No token or raw media URL is exchanged.
@@ -36,7 +40,7 @@ A confirmed match from the other Plus plugin appears automatically in the sideba
 
 ## 5. Update or troubleshoot
 
-Use IINA's update mechanism or install the latest stable package over the existing Plus plugin. Quit with ⌘Q and reopen. Use v1.3.9, not retired v1.3.6 or v1.3.4.
+Use IINA's update mechanism or install the latest stable package over the existing Plus plugin. Quit with ⌘Q and reopen. Use v1.5.0, not retired v1.3.6 or v1.3.4.
 
 | Symptom | Check |
 | --- | --- |
