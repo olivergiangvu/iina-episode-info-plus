@@ -93,7 +93,9 @@ function build(d,status,options,w,h,hasPoster){
     text(l.end+20,l.top+15,19,"CAST",true,l.right-16,"AFA9A1");
     l.names.forEach((p,i)=>{
       const b=l.portraits[i],x=p.photo?b.x+b.w+12:b.x;
-      text(x,b.y+6,25,p.name,true,l.right-16,"FFFFFF");
+      const nameWidth=l.right-16-x-2;
+      let nameSize=25;while(nameSize>20&&measure(clean(p.name),nameSize,true)>nameWidth)nameSize--;
+      text(x,b.y+6,nameSize,p.name,true,l.right-16,"FFFFFF");
       text(x,b.y+36,21,p.role,false,l.right-16,"D0C9C2");
     });
   }
