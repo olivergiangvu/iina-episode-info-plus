@@ -527,7 +527,8 @@
 <div id="playback-intelligence" style="border:1px solid rgba(130,140,150,.25);border-radius:7px;padding:8px;margin-bottom:8px">
   <div class="ep-headline" style="font-size:12px;font-weight:600">Playback intelligence</div>
   <div id="tracker-readonly" role="status" aria-live="polite" style="display:none;font-size:11px;margin:5px 0;line-height:1.5"></div>
-  <details style="font-size:11px;margin-top:4px"><summary style="cursor:pointer">Metadata diagnostics</summary>
+  <details style="font-size:11px;margin-top:4px"><summary style="cursor:pointer">Playback diagnostics</summary>
+    <div id="tracker-transport" style="opacity:.8;margin-top:5px">Transport: unavailable</div>
     <div id="tmdb-metrics" style="opacity:.8;line-height:1.5;margin-top:5px">No requests yet</div>
     <div style="opacity:.7;margin-top:4px">Per-player counters · resets on restart. Trakt status is advisory, not a server sync receipt.</div>
   </details>
@@ -804,6 +805,7 @@
     <label><input id="cine-artwork" type="checkbox" onchange="saveCineOptions()"> Artwork</label> ·
     <label><input id="cine-controls" type="checkbox" onchange="saveCineOptions()"> Controls</label>
     <label style="display:block;margin-top:5px"><input id="cine-safeArea" type="checkbox" onchange="saveCineOptions()"> Reserve space for IINA controls</label>
+    <label style="display:block;margin-top:5px"><input id="cine-tracker" type="checkbox" onchange="saveCineOptions()"> Show Trakt+ status</label>
     <div class="op-note">Full-frame gradient; Up Next is hidden until requested.</div>
   </div>
   <div class="op-row" id="glass-row" style="margin-top:7px;display:none">
@@ -1419,12 +1421,13 @@ function paintPeerAssist(d){
 iina.onMessage("peerAvailability",paintPeerAssist);
 function trackerText(s){
   if(!s)return "";
-  var labels={ready:"Ready · resume check passed",protected:"Resume protected",checking:"Checking resume",disabled:"Tracking off",disconnected:"Not connected",deferred:"API cooldown / offline",failed:"Resume check unavailable",queued:"Queued",conflict:"Different media identity"};
+  var labels={ready:"Resume verified",protected:"Resume protected",checking:"Checking resume",disabled:"Tracking off",disconnected:"Not connected",deferred:"API cooldown / offline",failed:"Resume check unavailable",queued:"Queued",conflict:"Different media identity"};
   return "Trakt+ · "+(labels[s.state]||"Status unavailable")+(s.state!=="conflict"&&typeof s.resumePercent==="number"?" · remote preflight "+s.resumePercent.toFixed(1)+"%":"");
 }
 function paintTrackerStatus(d){
   d=d||{};var row=document.getElementById("tracker-readonly"),s=d.status;
-  row.textContent=(s?trackerText(s):"Trakt+ · No verified playback status received")+(d.reason?" ["+d.reason+"]":"");row.style.display="";
+  row.textContent=s?trackerText(s):"Trakt+ · No verified playback status";row.style.display="";
+  document.getElementById("tracker-transport").textContent="Transport: "+(d.reason||"unavailable");
   var m=d.metrics;
   if(m)document.getElementById("tmdb-metrics").textContent="TMDB requests "+m.requests+" · cache hits "+m.hits+" · coalesced "+m.joined+" · failures "+m.failures;
 }
@@ -1796,16 +1799,16 @@ function sendCardSettings() {
   paintCardSwitches();
 })();
 
-function cineSettings(){return {synopsis:cardFlag("epinfo_cine_synopsis",true),artwork:cardFlag("epinfo_cine_artwork",false),controls:cardFlag("epinfo_cine_controls",true),safeArea:cardFlag("epinfo_cine_safeArea",true)};}
+function cineSettings(){return {synopsis:cardFlag("epinfo_cine_synopsis",true),artwork:cardFlag("epinfo_cine_artwork",false),controls:cardFlag("epinfo_cine_controls",true),safeArea:cardFlag("epinfo_cine_safeArea",true),tracker:cardFlag("epinfo_cine_tracker",true)};}
 function paintCineOptions(t){
   var cine=t==="cinematic",o=cineSettings();
   document.getElementById("cine-options").style.display=cine?"block":"none";
   document.getElementById("position-row").style.display=cine?"none":"";
   document.getElementById("width-row").style.display=cine?"none":"";
-  ["synopsis","artwork","controls","safeArea"].forEach(function(k){document.getElementById("cine-"+k).checked=o[k];});
+  ["synopsis","artwork","controls","safeArea","tracker"].forEach(function(k){document.getElementById("cine-"+k).checked=o[k];});
 }
 function sendCineSettings(){iina.postMessage("setCineOptions",cineSettings());}
-function saveCineOptions(){["synopsis","artwork","controls","safeArea"].forEach(function(k){localStorage.setItem("epinfo_cine_"+k,String(document.getElementById("cine-"+k).checked));});sendCineSettings();}
+function saveCineOptions(){["synopsis","artwork","controls","safeArea","tracker"].forEach(function(k){localStorage.setItem("epinfo_cine_"+k,String(document.getElementById("cine-"+k).checked));});sendCineSettings();}
 function doSetTheme(t) {
   try { localStorage.setItem("epinfo_overlay_theme", t); } catch(e) {}
   paintThemePills(t);
