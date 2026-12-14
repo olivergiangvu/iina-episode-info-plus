@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.3.5 — stable, Now Playing preserved
+// IINA Plugin: Episode Info Plus v1.3.8-beta.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -71,7 +71,8 @@ function withTimeout(p, ms, label) {
 var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
-var OS_USER_AGENT = "EpisodeInfo v1.3.4";
+var OS_USER_AGENT = "EpisodeInfoPlus v1.3.8-beta.1";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8-beta.1";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -229,6 +230,8 @@ function hideOverlay() {
 
 // The info card and skip pill share the overlay; hide it only when neither is up
 function syncOverlay() {
+  // One owner of hit-testing. Never keep an invisible web view clickable.
+  try { overlay.setClickable(!!skipVisible); } catch(e) { log("setClickable failed: " + errStr(e)); }
   if (cardVisible || skipVisible) overlay.show();
   else overlay.hide();
 }
@@ -293,10 +296,10 @@ async function segmentsFromApis(imdbId, season, episode) {
   if (season)  qs += "&season=" + encodeURIComponent(season);
   if (episode) qs += "&episode=" + encodeURIComponent(episode);
 
-  async function grab(label, url, parse) {
+  async function grab(label, url, parse, headers) {
     try {
       var r = await withTimeout(
-        iina.http.get(url, { headers: { "Accept": "application/json" } }),
+        iina.http.get(url, { headers: headers || { "Accept": "application/json" } }),
         HTTP_TIMEOUT_MS, label
       );
       if (r.statusCode !== 200) return;
@@ -328,7 +331,7 @@ async function segmentsFromApis(imdbId, season, episode) {
                       { vagueStart: vagueStart, vagueEnd: vagueEnd });
         });
       });
-    }),
+    }, { "Accept": "application/json", "User-Agent": APP_USER_AGENT }),
     // SkipDB — 200 with null members when it has nothing.
     grab("SkipDB", "https://api.skipdb.tv/api/segments?" + qs, function(b) {
       var segs = b.segments || {};
@@ -344,19 +347,69 @@ async function segmentsFromApis(imdbId, season, episode) {
   return out;
 }
 
-// AniSkip uses MyAnimeList ids, so map the IMDB id through ARM first
-async function malIdFor(imdbTt, season) {
+// Adapted from Episode Info upstream v1.3.6 (MIT, Zain Imam).
+// Only explicitly mapped TMDB seasons are eligible. No array-position fallback,
+// no assumption that later seasons belong to this season, no out-of-range part.
+function animePositiveInt(value) {
+  var n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+function animeSeasonParts(rows, season) {
+  if (!Array.isArray(rows) || !animePositiveInt(season)) return [];
+  return rows.filter(function(row) {
+    return row && animePositiveInt(row["themoviedb-season"]) === Number(season);
+  });
+}
+function animePartDate(media) {
+  var d = media && media.startDate || {};
+  var y = animePositiveInt(d.year), m = animePositiveInt(d.month), day = animePositiveInt(d.day);
+  return y && m && m <= 12 && day && day <= 31 ? y * 10000 + m * 100 + day : 0;
+}
+function mapAnimeEpisode(parts, media, episode) {
+  var remaining = animePositiveInt(episode);
+  if (!remaining || !Array.isArray(parts) || !parts.length || parts.length > 50 || !Array.isArray(media)) return null;
+  var seen = {}, mapped = [];
+  for (var i = 0; i < parts.length; i++) {
+    var row = parts[i], id = animePositiveInt(row.anilist), mal = animePositiveInt(row.myanimelist);
+    if (!id || seen[id]) return null;
+    seen[id] = true;
+    var matches = media.filter(function(m) { return m && Number(m.id) === id; });
+    if (matches.length !== 1) return null;
+    var count = animePositiveInt(matches[0].episodes), date = animePartDate(matches[0]);
+    if (!count || (parts.length > 1 && !date)) return null;
+    mapped.push({ mal: mal, id: id, count: count, date: date });
+  }
+  mapped.sort(function(a,b) { return a.date - b.date; });
+  for (var j = 1; j < mapped.length; j++) if (mapped[j].date === mapped[j-1].date) return null;
+  for (var k = 0; k < mapped.length; k++) {
+    var part = mapped[k];
+    if (remaining <= part.count) return part.mal ? {mal:String(part.mal), anilist:String(part.id), episode:remaining} : null;
+    remaining -= part.count;
+  }
+  return null;
+}
+async function animeEntryFor(imdbTt, season, episode) {
+  if (!animePositiveInt(season) || !animePositiveInt(episode)) return null;
   try {
-    var r = await withTimeout(
-      iina.http.get("https://arm.haglund.dev/api/v2/imdb", {
-        params: { id: imdbTt, include: "myanimelist" },
-        headers: { "Accept": "application/json" }
-      }), HTTP_TIMEOUT_MS, "ARM lookup");
+    var r = await withTimeout(iina.http.get("https://arm.haglund.dev/api/v2/imdb", {
+      params: { id: imdbTt, include: "myanimelist,anilist,themoviedb-season" },
+      headers: { "Accept": "application/json" }
+    }), HTTP_TIMEOUT_MS, "ARM lookup");
     if (r.statusCode !== 200) return null;
-    var arr = r.data || JSON.parse(r.text || "[]");
-    if (!Array.isArray(arr) || !arr.length) return null;      // not anime
-    var e = arr[(Number(season) || 1) - 1] || arr[0];
-    return e && e.myanimelist ? String(e.myanimelist) : null;
+    var rows = r.data || JSON.parse(r.text || "[]");
+    var parts = animeSeasonParts(rows, season);
+    if (!parts.length || parts.length > 50 || parts.some(function(p) { return !animePositiveInt(p.anilist); })) return null;
+    var ids = parts.map(function(p) { return Number(p.anilist); });
+    if (new Set(ids).size !== ids.length) return null;
+    var a = await withTimeout(iina.http.post("https://graphql.anilist.co", {
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      data: { query: "query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id episodes startDate{year month day}}}}",
+        variables: { ids: ids } }
+    }), HTTP_TIMEOUT_MS, "AniList parts");
+    if (a.statusCode !== 200) return null;
+    var body = a.data || JSON.parse(a.text || "{}");
+    if (!body || body.errors && body.errors.length) return null;
+    return mapAnimeEpisode(parts, body.data && body.data.Page && body.data.Page.media, episode);
   } catch(e) { return null; }
 }
 
@@ -461,11 +514,15 @@ function mergeSegments(list) {
   }).filter(validSegment);
 }
 
+var segmentRequestSequence = 0;
 async function resolveSegments(info, forceRefresh) {
+  var request = ++segmentRequestSequence;
+  function stillCurrent() { return request === segmentRequestSequence && skipEnabled && currentEpisode === info; }
   segments = [];
-  activeSegment = null;
   hideSkip();
-  if (!skipEnabled || !info) return;
+  activeSegment = null;
+  stopTimeWatcher();
+  if (!stillCurrent() || !info) return;
 
   var local = segmentsFromChapters();
   if (local.length) {
@@ -482,6 +539,7 @@ async function resolveSegments(info, forceRefresh) {
   var imdb = showLevelId();
   if (!imdb && tmdbKey && info.tmdbId) {
     await resolveImdbIds(info, tmdbKey);
+    if (!stillCurrent()) return;
     imdb = showLevelId();
   }
   if (!imdb) { reportSkip(info, []); return; }
@@ -495,10 +553,15 @@ async function resolveSegments(info, forceRefresh) {
   }
 
   // Anime first: AniSkip is more precise for openings and endings
-  var mal = await malIdFor(imdb, info.season);
-  var anime = mal ? await segmentsFromAniSkip(mal, info.episode) : [];
-
-  var remote = await segmentsFromApis(imdb, info.season, info.episode);
+  var results = await Promise.all([
+    (async function() {
+      var entry = info.isMovie ? null : await animeEntryFor(imdb, info.season, info.episode);
+      return stillCurrent() && entry ? await segmentsFromAniSkip(entry.mal, entry.episode) : [];
+    })(),
+    segmentsFromApis(imdb, info.season, info.episode)
+  ]);
+  if (!stillCurrent()) return;
+  var anime = results[0], remote = results[1];
   var merged = mergeSegments(remote);
 
   // AniSkip wins per kind; the rest falls back to the TV databases
@@ -547,8 +610,7 @@ function showSkip(seg) {
   skipVisible = true;
   overlay.postMessage("showSkip", { label: SEGMENT_LABELS[seg.kind] || "Skip" });
   syncOverlay();
-  // Clickable only while the pill is up, so click-to-pause still works
-  try { overlay.setClickable(true); } catch(e) { log("setClickable(true) failed: " + errStr(e)); }
+  // syncOverlay owns hit-testing.
 }
 
 // Reachable from the overlay button, the Plugins menu and Alt+S.
@@ -590,7 +652,6 @@ function hideSkip() {
   activeSegment = null;
   skipVisible = false;
   overlay.postMessage("hideSkip", {});
-  try { overlay.setClickable(false); } catch(e) { log("setClickable(false) failed: " + errStr(e)); }
   syncOverlay();
 }
 
@@ -1891,8 +1952,10 @@ function registerSidebarHandlers() {
     nowPlayingProbe.invalidate();
     cardExtras={key:"",cast:null,next:null};
     currentEpisode = null;
+    ++segmentRequestSequence;
     segments = [];
     hideSkip();
+    stopTimeWatcher();
     hideOverlay();
   });
 
@@ -2001,6 +2064,7 @@ function registerSidebarHandlers() {
   sidebar.onMessage("setSkipEnabled", function(d) {
     skipEnabled = !!(d && d.enabled);
     if (!skipEnabled) {
+      ++segmentRequestSequence;
       segments = [];
       hideSkip();
       stopTimeWatcher();
@@ -2658,6 +2722,7 @@ event.on("iina.file-loaded", function() {
   nowPlayingProbe.invalidate();
   setupSidebar();
   currentEpisode = null;
+  ++segmentRequestSequence;
   segments = [];
   hideSkip();
   stopTimeWatcher();
