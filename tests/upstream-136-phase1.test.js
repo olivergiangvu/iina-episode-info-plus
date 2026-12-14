@@ -42,13 +42,13 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  const next={...old,episode:2};
  const life=vm.createContext({
    currentEpisode:old,skipEnabled:true,segments:[],activeSegment:null,segmentCache:{},
-   skipVisible:false,cardVisible:false,overlay:{setClickable:x=>clicks.push(x),show:()=>visible.push(true),hide:()=>visible.push(false)},
+   skipVisible:false,cardVisible:false,askVisible:false,overlayTheme:"classic",cineOptions:{controls:true},overlay:{setClickable:x=>clicks.push(x),show:()=>visible.push(true),hide:()=>visible.push(false)},
    log:()=>{},errStr:String,hideSkip:()=>{},stopTimeWatcher:()=>{watchers=0},startTimeWatcher:()=>{watchers++},
    segmentsFromChapters:()=>[],canonicalImdb:x=>x,tmdbKey:"",
    animeEntryFor:async()=>null,segmentsFromApis:()=>new Promise(r=>{release=r}),
    mergeSegments:x=>x,reportSkip:(i,list)=>reported.push({i,list})
  });
- vm.runInContext(section("var overlayClickState = null;","// Skip intro / recap / credits")+section("var segmentRequestSequence = 0;","// Lets the sidebar"),life);
+ vm.runInContext(section("var overlayClickState = null;","// Phase 2:")+section("var segmentRequestSequence = 0;","// Lets the sidebar"),life);
  life.syncOverlay();assert.equal(clicks.at(-1),false);assert.equal(visible.at(-1),false);
  life.syncOverlay();assert.equal(clicks.length,1,"Avoid repeating native hit-testing calls");
  life.skipVisible=true;life.syncOverlay();assert.equal(clicks.at(-1),true);
