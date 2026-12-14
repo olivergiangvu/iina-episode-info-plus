@@ -1,0 +1,17 @@
+"use strict";
+const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
+const html=fs.readFileSync(require("node:path").join(__dirname,"../overlay.html"),"utf8");
+const row={style:{},children:[],set textContent(v){this.children=[];},appendChild(x){this.children.push(x)}};
+const element=tag=>({tag,children:[],appendChild(x){this.children.push(x)}});
+const ctx=vm.createContext({ui:()=>row,document:{createElement:element}});
+const a=html.indexOf("function renderCinematicCast("),b=html.indexOf("function renderCinematic(d)",a);
+assert(a>=0&&b>a);vm.runInContext(html.slice(a,b),ctx);
+ctx.renderCinematicCast(Array.from({length:6},(_,i)=>({name:"Actor "+i,role:"Hero (voice) / Extra",photo:i===0?"https://image.tmdb.org/t/p/w185/abc.jpg":"https://untrusted.invalid/image.jpg"})));
+assert.equal(row.style.display,"flex");assert.equal(row.children.length,4);
+assert.equal(row.children[0].children[0].tag,"img");
+assert.equal(row.children[1].children[0].tag,"span");
+assert.equal(row.children[0].children[1].children[1].textContent,"Hero");
+ctx.renderCinematicCast([]);assert.equal(row.style.display,"none");assert.equal(row.children.length,0);
+ctx.renderCinematicCast([{name:"<script>",role:"<b>"}]);assert.equal(row.children[0].children[0].children[0].textContent,"<script>");
+assert(html.includes("renderCinematicCast(d.cast)"));assert(html.includes("renderCinematicCast([])"));
+console.log("PASS: Cinematic cast limit, safe portraits, text rendering and stale row removal");
