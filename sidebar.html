@@ -524,6 +524,14 @@
   <div id="peer-assist-status" role="status" aria-live="polite" style="font-size:11px;opacity:.8;margin:4px 0"></div>
   <button id="peer-assist-use" type="button" style="font:inherit;color:inherit;border:1px solid rgba(130,140,150,.4);background:rgba(130,140,150,.12);border-radius:5px;padding:5px 8px;cursor:pointer">Verify &amp; use match</button>
 </div>
+<div id="playback-intelligence" style="border:1px solid rgba(130,140,150,.25);border-radius:7px;padding:8px;margin-bottom:8px">
+  <div class="ep-headline" style="font-size:12px;font-weight:600">Playback intelligence</div>
+  <div id="tracker-readonly" role="status" aria-live="polite" style="display:none;font-size:11px;margin:5px 0;line-height:1.5"></div>
+  <details style="font-size:11px;margin-top:4px"><summary style="cursor:pointer">Metadata diagnostics</summary>
+    <div id="tmdb-metrics" style="opacity:.8;line-height:1.5;margin-top:5px">No requests yet</div>
+    <div style="opacity:.7;margin-top:4px">Per-player counters · resets on restart. Trakt status is advisory, not a server sync receipt.</div>
+  </details>
+</div>
 <div id="ov-dismiss">
   <button onclick="iina.postMessage('overlayCloseRequest',{})">&#10005;&nbsp; Dismiss overlay</button>
 </div>
@@ -1409,6 +1417,18 @@ function paintPeerAssist(d){
   btn.textContent=d.busy?"Verifying…":d.status==="conflict"?"Verify & replace match":"Verify & use match";
 }
 iina.onMessage("peerAvailability",paintPeerAssist);
+function trackerText(s){
+  if(!s)return "";
+  var labels={ready:"Ready · resume check passed",protected:"Resume protected",checking:"Checking resume",disabled:"Tracking off",disconnected:"Not connected",deferred:"API cooldown / offline",failed:"Resume check unavailable",queued:"Queued",conflict:"Different media identity"};
+  return "Trakt+ · "+(labels[s.state]||"Status unavailable")+(s.state!=="conflict"&&typeof s.resumePercent==="number"?" · remote preflight "+s.resumePercent.toFixed(1)+"%":"");
+}
+function paintTrackerStatus(d){
+  d=d||{};var row=document.getElementById("tracker-readonly"),s=d.status;
+  row.textContent=trackerText(s);row.style.display=s?"":"none";
+  var m=d.metrics;
+  if(m)document.getElementById("tmdb-metrics").textContent="TMDB requests "+m.requests+" · cache hits "+m.hits+" · coalesced "+m.joined+" · failures "+m.failures;
+}
+iina.onMessage("trackerStatus",paintTrackerStatus);
 document.getElementById("peer-assist-use").addEventListener("click",function(){
   if(!peerAssistKey||this.disabled)return;this.disabled=true;iina.postMessage("useTraktPeer",{key:peerAssistKey});
 });
@@ -1494,6 +1514,7 @@ iina.onMessage("overlayStatus", function(d){
 // File changed: restore the pick for a URL we know, otherwise clear
 iina.onMessage("fileChanged", function(d){
   paintPeerAssist({status:"unavailable"});
+  paintTrackerStatus({status:null});
   ++autoSearchGeneration;
   autoHint=null;
   currentVideoUrl = (d && d.url) || "";
