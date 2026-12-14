@@ -1391,6 +1391,9 @@ function showAutoMatch(info) {
   autoStatus(info.metadataPending ? "Episode recognized from playback filename · fetching metadata" : "Matched and verified via "+verifiedSource);
 }
 
+iina.onMessage("peerPicked",function(d){
+  if(d&&d.url===currentVideoUrl&&d.info)saveSelection(d.info);
+});
 iina.onMessage("askPicked",function(d){
   if(!d||d.url!==currentVideoUrl||!autoLookupOn()||!askOn()||!d.info)return;
   if(document.getElementById("saved").classList.contains("on")&&!autoShown)return;
