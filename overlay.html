@@ -742,7 +742,7 @@ function renderCinematicCast(people){
 }
 function renderTrackerStatus(s){
   var node=ui("cine-tracker");
-  var labels={ready:"Ready · resume check passed",protected:"Resume protected",checking:"Checking resume",disabled:"Tracking off",disconnected:"Not connected",deferred:"API cooldown / offline",failed:"Resume check unavailable",queued:"Queued",conflict:"Different media identity"};
+  var labels={ready:"Resume verified",protected:"Resume protected",checking:"Checking resume",disabled:"Tracking off",disconnected:"Not connected",deferred:"API cooldown / offline",failed:"Resume check unavailable",queued:"Queued",conflict:"Different media identity"};
   node.textContent=s?"Trakt+ · "+(labels[s.state]||"Status unavailable"):"";
   node.style.display=s?"":"none";
 }
