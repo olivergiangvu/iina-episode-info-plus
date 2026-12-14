@@ -71,7 +71,7 @@ function withTimeout(p, ms, label) {
 var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
-var OS_USER_AGENT = "EpisodeInfoPlus v1.3.8-beta.1";
+var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
 var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8-beta.1";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
@@ -229,9 +229,13 @@ function hideOverlay() {
 }
 
 // The info card and skip pill share the overlay; hide it only when neither is up
+var overlayClickState = null;
 function syncOverlay() {
-  // One owner of hit-testing. Never keep an invisible web view clickable.
-  try { overlay.setClickable(!!skipVisible); } catch(e) { log("setClickable failed: " + errStr(e)); }
+  // One owner of hit-testing; do not repeatedly toggle the native view.
+  var clickable = !!skipVisible;
+  if (overlayClickState !== clickable) {
+    try { overlay.setClickable(clickable); overlayClickState = clickable; } catch(e) { log("setClickable failed: " + errStr(e)); }
+  }
   if (cardVisible || skipVisible) overlay.show();
   else overlay.hide();
 }
@@ -2713,6 +2717,8 @@ try {
 // Events
 event.on("iina.window-loaded", function() {
   overlay.loadFile("overlay.html");
+  overlayClickState = null;
+  syncOverlay();
   // Handlers registered right after loadFile don't survive the page load
   setTimeout(registerOverlayHandlers, 500);
   setupSidebar();
@@ -2761,4 +2767,16 @@ event.on("mpv.pause.changed", function() {
   } else {
     hideOverlay();
   }
+});
+
+// Close the native overlay and invalidate outstanding work before the window dies.
+event.on("iina.window-will-close", function() {
+  ++segmentRequestSequence;
+  ++alAioRetrySequence;
+  currentEpisode = null;
+  segments = [];
+  nowPlayingProbe.invalidate();
+  hideSkip();
+  stopTimeWatcher();
+  hideOverlay();
 });
