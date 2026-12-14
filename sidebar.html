@@ -1424,7 +1424,7 @@ function trackerText(s){
 }
 function paintTrackerStatus(d){
   d=d||{};var row=document.getElementById("tracker-readonly"),s=d.status;
-  row.textContent=trackerText(s);row.style.display=s?"":"none";
+  row.textContent=s?trackerText(s):"Trakt+ · No verified playback status received";row.style.display="";
   var m=d.metrics;
   if(m)document.getElementById("tmdb-metrics").textContent="TMDB requests "+m.requests+" · cache hits "+m.hits+" · coalesced "+m.joined+" · failures "+m.failures;
 }
