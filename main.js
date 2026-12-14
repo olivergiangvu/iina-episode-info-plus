@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.3.8 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.3.9-beta.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -75,7 +75,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.3.9-beta.1";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -167,7 +167,7 @@ var overlayEnabled     = true; // set from the sidebar
 var overlayVerticalPos = 50;     // 0=top, 50=center, 100=bottom
 var pauseDelay         = 3;      // seconds before overlay shows on pause
 var overlayTheme       = "classic"; // classic | compact | poster | glass | cinematic
-var cineOptions = {synopsis:true, artwork:false, controls:true};
+var cineOptions = {synopsis:true, artwork:false, controls:true, safeArea:true};
 var cineWatcher = null;
 var askEnabled = false, askVisible = false, askFor = null, askSequence = 0;
 var autoRequestSequence = 0;
@@ -2050,13 +2050,50 @@ async function shareUserSelection(info){
   if(out&&generation===peerGeneration&&currentEpisode&&extrasKey(currentEpisode)===extrasKey(info))
     peerIdentity.publish(iina.mpv,"episode",source,out.identity);
 }
-async function useTraktPeer(){
+// Assisted discovery is local-only. It does not trigger a TMDB lookup.
+var peerPoll=null,peerPreviewSignature="",peerBusy=false,peerFeedback="",peerFeedbackKey="";
+function localPeerIdentity(){
+  var d=currentEpisode;
+  if(!d||d.metadataPending)return null;
+  return {kind:d.isMovie?"movie":"episode",tmdb:Number(d.tmdbId),imdb:d.isMovie?d.imdbId:d.parentImdbId,
+    season:d.season,episode:d.episode};
+}
+function refreshPeerPreview(force){
+  var p=peerIdentity.preview(iina.mpv,"trakt",localPeerIdentity());
+  if(peerFeedbackKey!==p.key){peerFeedback="";peerFeedbackKey=p.key;}
+  p.busy=peerBusy;p.message=peerFeedback;
+  var sig=JSON.stringify(p);
+  if(force||sig!==peerPreviewSignature){
+    peerPreviewSignature=sig;
+    sidebar.postMessage("peerAvailability",p);
+  }
+}
+function startPeerDiscovery(){
+  if(peerPoll===null)peerPoll=setInterval(function(){refreshPeerPreview(false);},2500);
+  refreshPeerPreview(true);
+}
+function stopPeerDiscovery(){
+  if(peerPoll!==null){clearInterval(peerPoll);peerPoll=null;}
+  peerPreviewSignature="";peerFeedback="";peerFeedbackKey="";
+  sidebar.postMessage("peerAvailability",{status:"unavailable",key:"",label:"",busy:false});
+}
+async function requestTraktPeer(key){
+  if(peerBusy)return;
+  var p=peerIdentity.read(iina.mpv,"trakt"),claim=peerIdentity.claimKey(p);
+  if(!p||(key&&key!==claim)){refreshPeerPreview(true);return;}
+  peerBusy=true;peerFeedback="Verifying with TMDB…";peerFeedbackKey=claim;refreshPeerPreview(true);
+  try{
+    peerFeedback=await useTraktPeer(claim)?"Verified match imported.":"No import: identity changed, conflicts, or could not be verified.";
+  }catch(e){peerFeedback="Verification unavailable. Try again later.";}
+  finally{peerBusy=false;refreshPeerPreview(true);}
+}
+async function useTraktPeer(claim){
   var peer=peerIdentity.read(iina.mpv,"trakt");
-  if(!peer){log("No current Trakt+ confirmed identity");return;}
+  if(!peer||claim&&peerIdentity.claimKey(peer)!==claim){log("No current Trakt+ confirmed identity");return false;}
   var generation=++peerGeneration,forUrl=currentVideoUrl,v=peer.identity;
   var ids=episodePlusIdentity.inspectUrls(alHints()),side=alAioIdentityContext(alHints());
-  if(ids.conflict||(ids.imdb&&ids.imdb!==v.imdb)||(ids.season!=null&&ids.season!==v.season)||
-     (ids.episode!=null&&ids.episode!==v.episode)||(side&&(side.tmdb!==v.tmdb||side.season!==v.season||side.episode!==v.episode))){
+  if(ids.conflict||(ids.kind&&ids.kind!==v.kind)||(ids.tmdb&&Number(ids.tmdb)!==v.tmdb)||(ids.imdb&&ids.imdb!==v.imdb)||(ids.season!=null&&ids.season!==v.season)||
+     (ids.episode!=null&&ids.episode!==v.episode)||(side&&(v.kind!=="episode"||(side.tmdb&&side.tmdb!==v.tmdb)||(side.imdb&&side.imdb!==v.imdb)||side.season!==v.season||side.episode!==v.episode||(side.year&&v.year&&side.year!==v.year)))){
     log("Trakt+ identity conflicts with playback evidence");return;
   }
   var out=await verifiedPeerInfo(v);
@@ -2065,14 +2102,17 @@ async function useTraktPeer(){
      latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)){log("Trakt+ identity could not be verified for current playback");return;}
   ++autoRequestSequence;++alAioRetrySequence;clearCandidatePrompt();
   sidebar.postMessage("peerPicked",{url:forUrl,info:out.info});
+  return true;
 }
 // Sidebar handlers
 function registerSidebarHandlers() {
 
+  sidebar.onMessage("useTraktPeer",function(d){if(d&&d.key)requestTraktPeer(d.key);});
   sidebar.onMessage("episodeSelected", function(info) {
     log("episodeSelected: " + (info ? info.epTitle : "null"));
     clearCandidatePrompt();
     currentEpisode = info;
+    refreshPeerPreview(true);
     resolveSegments(info);
     if (info && core.status.paused && overlayEnabled) {
       if(pauseTimer){clearTimeout(pauseTimer);pauseTimer=null;}
@@ -2159,7 +2199,7 @@ function registerSidebarHandlers() {
   });
 
   sidebar.onMessage("setCineOptions",function(d){
-    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false};
+    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false,safeArea:!d||d.safeArea!==false};
     if(cardVisible&&currentEpisode&&overlayTheme==="cinematic")showOverlay(currentEpisode);
   });
   sidebar.onMessage("setAskEnabled",function(d){askEnabled=!!(d&&d.on);if(!askEnabled)clearCandidatePrompt();else showCandidatePrompt();});
@@ -2240,6 +2280,7 @@ function registerSidebarHandlers() {
 
   // Sidebar is ready: resend the file in case the first fileChanged came too early
   sidebar.onMessage("sidebarReady", function() {
+    refreshPeerPreview(true);
     if (currentVideoUrl) {
       sidebar.postMessage("fileChanged", { url: currentVideoUrl });
     }
@@ -2878,7 +2919,7 @@ try {
   iina.console.log("[EpInfo] menu item failed: " + errStr(e));
 }
 
-try {menu.addItem(menu.item("Use confirmed Trakt+ match",function(){useTraktPeer().catch(function(){log("Trakt+ verification unavailable");});}));}catch(e){}
+try {menu.addItem(menu.item("Use confirmed Trakt+ match",function(){requestTraktPeer();}));}catch(e){}
 
 // Events
 event.on("iina.window-loaded", function() {
@@ -2905,6 +2946,7 @@ event.on("iina.file-loaded", function() {
   // The sidebar looks this URL up in its per-URL memory
   try { currentVideoUrl = core.status.url || ""; } catch(e) { currentVideoUrl = ""; }
   sidebar.postMessage("fileChanged", { url: currentVideoUrl });
+  startPeerDiscovery();
   // Companion writes the opt-in descriptor AFTER launching IINA. Retry only
   // when this exact media is still open and no selection has been made.
   var forAioUrl=currentVideoUrl;
@@ -2939,8 +2981,11 @@ event.on("mpv.pause.changed", function() {
   }
 });
 
+event.on("mpv.end-file",function(){invalidatePeer();stopPeerDiscovery();});
+
 // Close the native overlay and invalidate outstanding work before the window dies.
 event.on("iina.window-will-close", function() {
+  stopPeerDiscovery();
   invalidatePeer();
   ++autoRequestSequence;
   clearCandidatePrompt();
