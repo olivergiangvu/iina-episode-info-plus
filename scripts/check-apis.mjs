@@ -34,7 +34,7 @@ function loadDotEnv() {
 const INFO = JSON.parse(readFileSync(join(ROOT, "Info.json"), "utf8"));
 
 // Matches the plugin's own User-Agent; OpenSubtitles rejects requests without one.
-const UA = `EpisodeInfo v${INFO.version}`;
+const UA = `EpisodeInfo v${INFO.version.split("-")[0]}`;
 const TIMEOUT_MS = 20000;
 const RETRIES = 3;
 // Upstream hiccups that say nothing about the plugin being broken.
@@ -371,12 +371,13 @@ async function checkAnimeChain() {
 
   let mal = null;
   try {
-    const arm = await get(`https://arm.haglund.dev/api/v2/imdb?id=${ANIME.imdb}&include=myanimelist`);
+    const arm = await get(`https://arm.haglund.dev/api/v2/imdb?id=${ANIME.imdb}&include=myanimelist,anilist,themoviedb-season`);
     if ([401, 403, 429].includes(arm.status)) soft.push(`ARM HTTP ${arm.status}`);
     else if (arm.status !== 200) hard.push(`ARM HTTP ${arm.status}`);
     else if (!Array.isArray(arm.json)) hard.push("ARM no longer returns an array");
     else {
-      mal = (arm.json[0] || {}).myanimelist;
+      const first = arm.json.find(row => Number(row?.["themoviedb-season"]) === 1 && row.myanimelist && row.anilist);
+      mal = first?.myanimelist;
       if (!mal) hard.push(`ARM stopped mapping ${ANIME.name} to a MyAnimeList id`);
     }
   } catch (err) {
@@ -396,6 +397,26 @@ async function checkAnimeChain() {
   need(hard.length === 0, hard.join("; "));
   if (soft.length) return { warn: `${soft.join(", ")} — anime lookups unavailable from this runner` };
   return { detail: `ARM maps ${ANIME.name} to MAL ${mal}, AniSkip answering` };
+}
+
+// Public AniList metadata (no tracking account, OAuth or mutation).
+async function checkAniListParts() {
+  const r = await get("https://graphql.anilist.co", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({query:"query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id episodes startDate{year month day}}}}",variables:{ids:[16498]}})
+  });
+  if ([401,403,429,500,502,503,504].includes(r.status)) return {warn:`AniList HTTP ${r.status}; public metadata unavailable from this runner`};
+  need(r.status===200 && !r.json?.errors?.length, "AniList metadata request failed");
+  const media=r.json?.data?.Page?.media;
+  need(Array.isArray(media) && media.some(m=>m.id===16498 && Number.isInteger(m.episodes) && m.episodes>0), "AniList episode count response changed");
+  return {detail:"Public anime part count available"};
+}
+
+async function checkTvmaze() {
+  const r=await get("https://api.tvmaze.com/shows/1/episodebynumber?season=1&number=1");
+  if ([403,429,500,502,503,504].includes(r.status)) return {warn:`TVmaze HTTP ${r.status}`};
+  need(r.status===200 && r.json?.season===1 && r.json?.number===1 && Number.isInteger(r.json?.id), "TVmaze episode response changed");
+  return {detail:"Exact season and episode lookup available"};
 }
 
 // Run everything, then write the summary.
@@ -426,6 +447,8 @@ await check("Wyzie — search endpoint", checkWyzie);
 await check("Wyzie — host still answers directly", checkWyzieHost);
 await check("Skip-intro sources (IntroDB/TheIntroDB/SkipDB)", checkSkipSources);
 await check("Anime chain (ARM \u2192 AniSkip)", checkAnimeChain);
+await check("AniList — public anime part metadata", checkAniListParts);
+await check("TVmaze — exact episode lookup", checkTvmaze);
 await check("All allow-listed hosts reachable", checkAllowlistedHostsLive);
 
 const failed = results.filter((r) => r.status === "fail");
