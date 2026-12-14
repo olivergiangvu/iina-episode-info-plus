@@ -32,7 +32,7 @@ const ctx=vm.createContext({
  overlayWidth:null,posterSide:null,glassStyle:null,
  cardCast:false,cardNext:false,cardExtras:{key:"",cast:null,next:null},
  cardVisible:false,overlayVisible:false,currentEpisode:active,tmdbKey:"dummy-key",
- refreshPipCompact:()=>{},pipCompact:{clear:()=>{}},cineOptions:{controls:true},cineWatcher:null,askVisible:false,skipVisible:false,
+ pipLive:false,pipActive:false,pipCompact:{clear:()=>{}},cineOptions:{controls:true},cineWatcher:null,askVisible:false,skipVisible:false,
  iina:{mpv:{getNumber:()=>0}},peerIdentity:{readStatus:()=>null},
  overlay:{postMessage:(type,data)=>sent.push({type,data}),show:()=>sent.push({type:"show"}),hide:()=>{},setClickable:()=>{}},
  sidebar:{postMessage:()=>{}},log:()=>{},
