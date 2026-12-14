@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.3.9 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.4.0-beta.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -75,7 +75,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.3.9";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-beta.1";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -212,6 +212,7 @@ function showOverlay(d) {
     verticalPos: overlayVerticalPos,
     theme:       overlayTheme,
     cineOptions: cineOptions,
+    trackerStatus: currentTrackerStatus(),
     progress: cinematicProgress(),
     isMovie: !!d.isMovie
   };
@@ -1177,13 +1178,20 @@ function alCacheFlush() {
   alCacheDirty = false;
 }
 
+var alTmdbPending=new Map(),alTmdbMetrics={hits:0,joined:0,requests:0,failures:0};
 async function alTmdb(path, params, ttlHours, trim) {
   if (!tmdbKey) throw new Error("no TMDB key");
   alCacheLoad();
   var key = path + "?" + Object.keys(params).sort().map(function(k) { return k + "=" + params[k]; }).join("&");
   var now = Date.now(), hit = alCache[key];
-  if (hit && now - hit.t < (hit.v === null ? 24 : ttlHours) * 3600000) return hit.v;
-  var p = { api_key: tmdbKey };
+  if (hit && now - hit.t < (hit.v === null ? 24 : ttlHours) * 3600000) {alTmdbMetrics.hits++;return hit.v;}
+  var credential=tmdbKey;
+  // Coalesce identical endpoint/params and transformation only within this process.
+  var pendingKey=JSON.stringify([credential,key,ttlHours,String(trim)]);
+  if(alTmdbPending.has(pendingKey)){alTmdbMetrics.joined++;return alTmdbPending.get(pendingKey);}
+  var work=(async function(){
+  alTmdbMetrics.requests++;
+  var p = { api_key: credential };
   Object.keys(params).forEach(function(k) { p[k] = params[k]; });
   var r;
   try {
@@ -1194,18 +1202,23 @@ async function alTmdb(path, params, ttlHours, trim) {
     // string-only inspection misses 404 when the object has no message.
     var httpStatus=e&&Number(e.statusCode||(e.response&&e.response.statusCode));
     var candidatePath=/^\/(?:tv|movie)\/\d+(?:\/season\/\d+)?$/.test(path);
+    if (credential!==tmdbKey) throw new Error("TMDB configuration changed");
     if (candidatePath && (httpStatus===404 || (!httpStatus && /(?:not found|\b404\b)/i.test(detail)))) {
       alCache[key]={t:now,v:null};alCacheDirty=true;return null;
     }
     throw new Error("TMDB "+(path.indexOf("/search/")===0?"search":"details")+" request failed: "+
       (httpStatus?"HTTP "+httpStatus:detail));
   }
+  if (credential!==tmdbKey) throw new Error("TMDB configuration changed");
   if (r.statusCode === 404) { alCache[key] = { t: now, v: null }; alCacheDirty = true; return null; }
   if (r.statusCode !== 200) throw new Error("TMDB answered " + r.statusCode);
   var v = trim(r.data || JSON.parse(r.text || "{}"));
   alCache[key] = { t: now, v: v };
   alCacheDirty = true;
   return v;
+  })();
+  alTmdbPending.set(pendingKey,work);
+  try{return await work;}catch(e){alTmdbMetrics.failures++;throw e;}finally{if(alTmdbPending.get(pendingKey)===work)alTmdbPending.delete(pendingKey);}
 }
 
 async function alSearch(kind, title, extra) {
@@ -2058,7 +2071,20 @@ function localPeerIdentity(){
   return {kind:d.isMovie?"movie":"episode",tmdb:Number(d.tmdbId),imdb:d.isMovie?d.imdbId:d.parentImdbId,
     season:d.season,episode:d.episode};
 }
+var trackerStatusSignature="";
+function currentTrackerStatus(){
+  return peerIdentity.readStatus(iina.mpv,localPeerIdentity());
+}
+function refreshTrackerStatus(force){
+  var status=currentTrackerStatus(),sig=JSON.stringify([status,alTmdbMetrics]);
+  if(force||sig!==trackerStatusSignature){
+    trackerStatusSignature=sig;
+    sidebar.postMessage("trackerStatus",{status:status,metrics:Object.assign({},alTmdbMetrics)});
+    if(cardVisible&&overlayTheme==="cinematic")overlay.postMessage("trackerStatus",{status:status});
+  }
+}
 function refreshPeerPreview(force){
+  refreshTrackerStatus(force);
   var p=peerIdentity.preview(iina.mpv,"trakt",localPeerIdentity());
   if(peerFeedbackKey!==p.key){peerFeedback="";peerFeedbackKey=p.key;}
   p.busy=peerBusy;p.message=peerFeedback;
@@ -2074,6 +2100,9 @@ function startPeerDiscovery(){
 }
 function stopPeerDiscovery(){
   if(peerPoll!==null){clearInterval(peerPoll);peerPoll=null;}
+  trackerStatusSignature="";
+  sidebar.postMessage("trackerStatus",{status:null,metrics:Object.assign({},alTmdbMetrics)});
+  overlay.postMessage("trackerStatus",{status:null});
   peerPreviewSignature="";peerFeedback="";peerFeedbackKey="";
   sidebar.postMessage("peerAvailability",{status:"unavailable",key:"",label:"",busy:false});
 }
@@ -2148,6 +2177,7 @@ function registerSidebarHandlers() {
     nowPlayingProbe.invalidate();
     cardExtras={key:"",cast:null,next:null};
     currentEpisode = null;
+    refreshTrackerStatus(true);
     ++segmentRequestSequence;
     segments = [];
     hideSkip();
