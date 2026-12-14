@@ -37,8 +37,45 @@ function synopsisGlyph(c){
 function measureSynopsis(t,size){
   return Array.from(t).reduce((n,c)=>n+synopsisGlyph(c),0)*size*1.04;
 }
+// One bounded glyph-metric request per distinct character set, independent of
+// media identity, font size or PiP resize. No native mpv calls in callbacks.
+// Canvas measures Helvetica Neue advances at 100 CSS px. ASS uses a different
+// font-size convention; the Latin scale is intentionally conservative. Keep
+// fallback font estimates for non-Latin where libass font selection may differ.
+function createSynopsisMeasure(send){
+  let seq=0,current=null;
+  function reset(){current=null;seq++;}
+  function get(value){
+    const input=Array.from(clean(value)).slice(0,4000);
+    const codes=Array.from(new Set(input.concat(["…"]).map(c=>c.codePointAt(0)))).sort((a,b)=>a-b);
+    if(!input.length||codes.length>512)return measureSynopsis;
+    const key=codes.join(",");
+    if(!current||current.key!==key){
+      current={key,id:++seq,codes,widths:null};
+      try{send({id:current.id,codes:codes.slice()});}catch(_){}
+    }
+    const widths=current.widths;
+    if(!widths)return measureSynopsis;
+    return (s,size)=>Array.from(s).reduce((n,c)=>{
+      const width=widths.get(c.codePointAt(0));
+      if(/\p{Mark}/u.test(c))return n;
+      if(!Number.isFinite(width))return n+measureSynopsis(c,size);
+      const latin=/[\u0020-\u024f\u1e00-\u1eff\u2000-\u206f]/u.test(c);
+      return n+(latin?width*.92:Math.max(width,glyphWidth(c)*1.04))*size;
+    },0);
+  }
+  function accept(value){
+    if(!current||!value||value.id!==current.id||!Array.isArray(value.widths)||value.widths.length!==current.codes.length)return false;
+    if(value.widths.some(n=>typeof n!=="number"||!Number.isFinite(n)||n<0||n>400))return false;
+    if(!value.widths.some(n=>n>0))return false;
+    current.widths=new Map(current.codes.map((c,i)=>[c,value.widths[i]/100]));
+    return true;
+  }
+  return {get,accept,reset};
+}
 function fitWith(v,size,max,bold,metric){
   const s=clean(v);if(metric(s,size,bold)<=max)return s;
+  if(metric("…",size,bold)>max)return "";
   let out="";for(const c of s){if(metric(out+c+"…",size,bold)>max)break;out+=c;}
   return out.trimEnd()+"…";
 }
@@ -48,7 +85,15 @@ function wrapPixels(v,size,max,limit,metric=measure){
   if(!(max>0&&size>0&&limit>0))return lines;
   while(chars.length&&lines.length<limit){
     const rest=chars.join("");if(metric(rest,size,false)<=max){lines.push(rest);break;}
-    if(lines.length===limit-1){lines.push(fitWith(rest,size,max,false,metric));break;}
+    if(lines.length===limit-1){
+      let tail=fitWith(rest,size,max,false,metric);
+      // Do not leave a dangling fragment of a Latin word before the ellipsis.
+      const prefix=tail.endsWith("…")?tail.slice(0,-1):tail;
+      if(tail.endsWith("…")&&/[A-Za-zÀ-ž0-9]$/.test(prefix)&&/^[A-Za-zÀ-ž0-9]/.test(rest.slice(prefix.length))){
+        const split=prefix.lastIndexOf(" ");if(split>prefix.length*.78)tail=prefix.slice(0,split).trimEnd()+"…";
+      }
+      if(tail)lines.push(tail);break;
+    }
     let n=0,used=0;while(n<chars.length&&used+metric(chars[n],size,false)<=max){used+=metric(chars[n],size,false);n++;}
     n=Math.max(1,n);
     // Do not backtrack when a complete word already fits exactly.
@@ -73,7 +118,7 @@ function layout(w,h,hasPoster,cast){
   const portraits=portraitCol?names.map((p,i)=>({x:end+20,y:top+43+i*80,w:44,h:66})):[]; 
   return {width,small,wide,left,top,right,bottom,poster,tx,end,portraitCol,names,portraits};
 }
-function build(d,status,options,w,h,hasPoster){
+function build(d,status,options,w,h,hasPoster,synopsisMetric=measureSynopsis){
   if(!d||d.metadataPending||!d.tmdbId)return null;
   const cast=(options&&Array.isArray(options.cast)?options.cast:[]).filter(p=>p&&clean(p.name));
   const l=layout(w,h,hasPoster,cast);if(!l)return null;
@@ -93,17 +138,20 @@ function build(d,status,options,w,h,hasPoster){
   if(l.portraitCol)rounded(l.end+5,l.top+18,1,l.bottom-l.top-36,0,"FFFFFF","D5");
   let y=l.top+13;
   const titleSize=l.small?34:40,body=l.small?24:26,meta=l.small?22:24;
-  text(l.tx,y,titleSize,title,true,l.end,"FFFFFF");y+=45;
+  text(l.tx,y,titleSize,title,true,l.end,"FFFFFF");y+=l.small?45:41;
   const sub=d.isMovie?[d.code||String(d.airDate||"").slice(0,4),d.rating?"★ "+d.rating:""].filter(Boolean).join("  ·  "):[d.code,d.epTitle,d.rating?"★ "+d.rating:""].filter(Boolean).join("  ·  ");
-  if(sub){text(l.tx,y,meta,sub,false,l.end,"DED8D1");y+=30;}
+  if(sub){text(l.tx,y,meta,sub,false,l.end,"DED8D1");y+=l.small?30:26;}
   if(status&&Object.prototype.hasOwnProperty.call(labels,status.state)){
     const col=status.state==="ready"||status.state==="protected"?"C0E0B5":"D1D1D1";
-    text(l.tx,y,21,"Trakt+ · "+labels[status.state],false,l.end,col);y+=28;
+    text(l.tx,y,21,"Trakt+ · "+labels[status.state],false,l.end,col);y+=l.small?28:25;
   }
   const hasNames=!l.portraitCol&&l.names.length;
-  const limit=l.bottom-12-(hasNames?28:0),step=l.small?29:30;
-  const count=Math.max(0,Math.min(l.small?3:4,Math.floor((limit-y)/step)));
-  if((!options||options.synopsis!==false)&&count)for(const line of wrapPixels(d.overview,body,l.end-l.tx-8,count,measureSynopsis)){text(l.tx,y,body,line,false,l.end,"F4F2EF",measureSynopsis);y+=step;}
+  // Count actual rows that fit, including the last row's clip height. Keep
+  // the accepted card bottom (300/720), leaving native transport controls clear.
+  const limit=l.bottom-8-(hasNames?28:0),step=l.small?29:28;
+  const count=Math.max(0,Math.min(l.small?3:4,1+Math.floor((limit-y-Math.ceil(body*1.35))/step)));
+  const synopsisLines=(!options||options.synopsis!==false)&&count?wrapPixels(d.overview,body,l.end-l.tx-8,count,synopsisMetric):[];
+  for(const line of synopsisLines){text(l.tx,y,body,line,false,l.end,"F4F2EF",synopsisMetric);y+=step;}
   if(hasNames)text(l.tx,l.bottom-33,21,"Cast: "+l.names.map(p=>clean(p.name)).join(" · "),false,l.end,"CEC8C0");
   if(l.portraitCol){
     text(l.end+20,l.top+15,19,"CAST",true,l.right-16,"AFA9A1");
@@ -115,7 +163,7 @@ function build(d,status,options,w,h,hasPoster){
       text(x,b.y+36,21,p.role,false,l.right-16,"D0C9C2");
     });
   }
-  return {payload:lines.join("\n"),layout:l};
+  return {payload:lines.join("\n"),layout:l,synopsisLines};
 }
 function create(mpv,deps){
   const poster=makeBitmap(mpv,deps,{id:61}),faces=[makeBitmap(mpv,deps,{id:62,remote:true}),makeBitmap(mpv,deps,{id:63,remote:true})];
@@ -127,7 +175,8 @@ function create(mpv,deps){
     if(!active)return false;
     try{
       const has=!!(d&&!d.metadataPending&&deps.getPoster(d));
-      const view=build(d,status,options,w,h,has);
+      const metric=d&&!d.metadataPending&&d.tmdbId&&(!options||options.synopsis!==false)&&typeof deps.measureSynopsis==="function"?deps.measureSynopsis(d.overview):measureSynopsis;
+      const view=build(d,status,options,w,h,has,metric);
       if(!view){clear();return false;}
       const l=view.layout,scale=h/720;
       // Pixel dimensions follow actual OSD geometry. Limit conversion size to avoid
@@ -142,4 +191,4 @@ function create(mpv,deps){
   }
   return {start,suspend,clear,render};
 }
-module.exports={create,build,layout,wrap,clean,measure,measureSynopsis,fit,wrapPixels};
+module.exports={create,build,layout,wrap,clean,measure,measureSynopsis,fit,wrapPixels,createSynopsisMeasure};

@@ -35,6 +35,37 @@ for(const s of ["Wide WMWM text ".repeat(30),"漢字テスト ".repeat(30),"Ti�
   for(const line of lines)assert(p.measureSynopsis(line,26)<=span);
 }
 assert.deepEqual(p.wrapPixels("one two three",20,p.measureSynopsis("one two",20),3,p.measureSynopsis),["one two","three"]);
+// RC.2 user screenshot: a long synopsis needs a fourth line, not another
+// global font reduction. Verify the fourth row stays inside the prior card.
+const gilded="As the city buzzes over Edison's electricity demonstration, Bertha plans a picnic that involves Mr. Raikes — but not Marian. Agnes entreats her niece to protect the family's reputation. George prepares for a legal battle.";
+const long=p.build({...d,showTitle:"The Gilded Age",overview:gilded},{state:"ready"},opt,1280,720,true);
+assert.equal(long.synopsisLines.join(" "),gilded);
+const veryLong=p.build(d,{state:"ready"},opt,1280,720,true);
+assert.equal(veryLong.synopsisLines.length,4);
+assert(veryLong.synopsisLines.at(-1).endsWith("…"));
+assert.equal(veryLong.layout.bottom,300);
+for(const row of veryLong.payload.split("\n").filter(x=>x.includes("F4F2EF"))){
+ const bounds=/\\clip\((\d+),(\d+),(\d+),(\d+)\)/.exec(row);
+ assert(bounds);assert(Number(bounds[3])<=veryLong.layout.end);assert(Number(bounds[4])<=292);
+}
+let requests=[];
+const metrics=p.createSynopsisMeasure(x=>requests.push(x));
+assert.equal(metrics.get("Hello"),p.measureSynopsis);
+assert.equal(metrics.get("Hello"),p.measureSynopsis);assert.equal(requests.length,1);
+assert(!metrics.accept({id:999,widths:[]}));
+const req=requests[0];assert(metrics.accept({id:req.id,widths:req.codes.map(()=>50)}));
+assert(Math.abs(metrics.get("Hello")("H",26)-11.96)<0.001);
+metrics.get("Hello");assert.equal(requests.length,1);
+metrics.get("Other");assert.equal(requests.length,2);
+assert(!metrics.accept({id:req.id,widths:req.codes.map(()=>50)}));
+metrics.reset();assert.equal(metrics.get("Other"),p.measureSynopsis);assert.equal(requests.length,3);
+const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const page=fs.readFileSync(path.join(__dirname,"../overlay.html"),"utf8");
+const begin=page.indexOf('iina.onMessage("pipMeasureSynopsis"'),end=page.indexOf('iina.onMessage("showData"',begin);
+let handler,reply;
+vm.runInNewContext(page.slice(begin,end),{iina:{onMessage:(n,f)=>handler=f,postMessage:(n,v)=>reply={n,v}},document:{createElement:()=>({getContext:()=>({measureText:()=>({width:55})})})}});
+handler({id:1,codes:[65,66]});assert.equal(reply.n,"pipMeasuredSynopsis");assert.equal(reply.v.widths.length,2);
+reply=null;handler({id:2,codes:[-1]});assert.equal(reply,null);
 let live=true,calls=[],downloads=0,execs=0,bytes=new Map();
 const mpv={command:(n,a)=>{assert(live);calls.push([n,a]);},getNative:()=>{assert(live);return [{name:"overlay-add"},{name:"overlay-remove"}];}};
 const deps={getPoster:info=>info?"/tmp/poster.jpg":null,log:()=>{},file:{exists:()=>true,delete:()=>{}},http:{download:async()=>{downloads++;}},utils:{resolvePath:s=>"/tmp/"+s.slice(5),fileInPath:()=>true,exec:async(p,a)=>{execs++;if(p==="/usr/bin/stat")return {status:0,stdout:String(bytes.get(a.at(-1)))};const m=/scale=(\d+):(\d+)/.exec(a[a.indexOf("-vf")+1]);bytes.set(a.at(-1),Number(m[1])*Number(m[2])*4);return {status:0};}}};

@@ -154,15 +154,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(node -p 'require("./Info.json").version')" = 1.5.0-rc.2
-          test "$(node -p 'require("./Info.json").ghVersion')" = 52
-          TAG=v1.5.0-rc.2
-          ASSET=Episode-Info-Plus-1.5.0-rc.2.iinaplgz
+          test "$(node -p 'require("./Info.json").version')" = 1.5.0-rc.3
+          test "$(node -p 'require("./Info.json").ghVersion')" = 53
+          TAG=v1.5.0-rc.3
+          ASSET=Episode-Info-Plus-1.5.0-rc.3.iinaplgz
           test -s "dist/$ASSET"
           node scripts/verify-plugin-package.js "dist/$ASSET"
           if gh release view "$TAG" >/dev/null 2>&1; then echo "Immutable prerelease already exists"; exit 0; fi
           (cd dist && sha256sum "$ASSET" > SHA256SUMS.txt)
-          gh release create "$TAG" "dist/$ASSET" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus $TAG — Synopsis width refinement" --notes-file docs/releases/v1.5.0-rc.2.md --prerelease --latest=false
+          gh release create "$TAG" "dist/$ASSET" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus $TAG — Synopsis layout and font metrics" --notes-file docs/releases/v1.5.0-rc.3.md --prerelease --latest=false
           CHECK="$(mktemp -d)"
           gh release download "$TAG" --dir "$CHECK"
           (cd "$CHECK" && sha256sum -c SHA256SUMS.txt)

@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.5.0-rc.2 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.5.0-rc.3 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -9,8 +9,10 @@ const episodePlusNP = require("./epplus-now-playing.js");
 const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
 const peerIdentity = require("./shared-verified-identity.js");
+const pipSynopsis = require("./pip-rich.js").createSynopsisMeasure(function(request){overlay.postMessage("pipMeasureSynopsis",request);});
 const pipCompact = require("./pip-compact.js").create(iina.mpv, {
   utils: utils, file: file, http: iina.http, rich: true,
+  measureSynopsis: function(value){return pipSynopsis.get(value);},
   getPoster: function(info) { return nowPlayingProbe && nowPlayingProbe.getCachedPoster(info); },
   log: function(msg) { iina.console.log("[EpInfo] PiP bitmap: " + msg); }
 });
@@ -2960,6 +2962,7 @@ var overlayHandlersRegistered = false;
 function registerOverlayHandlers() {
   if (overlayHandlersRegistered) return;   // never stack duplicates
   overlayHandlersRegistered = true;
+  overlay.onMessage("pipMeasuredSynopsis",function(value){pipSynopsis.accept(value);});
   overlay.onMessage("closeOverlay", function() { hideOverlay(); });
   overlay.onMessage("skipSegment", function() { skipNow("button"); });
   overlay.onMessage("cineResume",resumeCinematic);
@@ -2981,6 +2984,7 @@ try {menu.addItem(menu.item("Use confirmed Trakt+ match",function(){requestTrakt
 
 // Events
 event.on("iina.window-loaded", function() {
+  pipSynopsis.reset();
   overlay.loadFile("overlay.html");
   overlayClickState = null;
   syncOverlay();
