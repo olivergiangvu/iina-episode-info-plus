@@ -45,3 +45,22 @@ vm.runInContext(main.slice(a,b),ctx);
  await assert.rejects(stale,/configuration changed/);assert.equal(ctx.alCache["/tv/12?"],undefined);
  console.log("PASS: parallel TMDB lookup single-flight, warm cache, retry and credential fence");
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+ // After teardown, any mpv call would be a native fatal error, not a JS exception.
+ // Count invocations as well as throwing so try/catch cannot mask a regression.
+ let nativeCalls=0;
+ const dead={getString(){nativeCalls++;throw Error("destroyed");},getNumber(){nativeCalls++;throw Error("destroyed");},set(){nativeCalls++;throw Error("destroyed");}};
+ p.suspend();
+ p.clear(dead,"trakt");p.clearStatus(dead);
+ assert.equal(p.snapshot(dead),null);
+ assert.equal(p.read(dead,"trakt",t+1),null);
+ assert.equal(p.readStatus(dead,id,t+1),null);
+ assert.equal(p.publish(dead,"trakt",source,id,t+1),false);
+ assert.equal(p.publishStatus(dead,source,value,t+1),false);
+ assert.equal(p.preview(dead,"episode",id,t+1).status,"unavailable");
+ assert.equal(nativeCalls,0,"no native calls after suspension");
+ p.resume();assert(p.publishStatus(m,p.snapshot(m),value,t+2));
+ assert.equal(p.readStatus(m,id,t+3).state,"protected");
+ assert(main.includes('peerIdentity.suspend();'));
+ assert(main.includes('peerIdentity.resume();'));
+ console.log("PASS: no native property reads or writes after teardown; file-loaded can resume transport");
