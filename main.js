@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.4.0-beta.3 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.4.0-beta.4 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -76,7 +76,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-beta.3";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-beta.4";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -2077,10 +2077,10 @@ function currentTrackerStatus(){
   return peerIdentity.readStatus(iina.mpv,localPeerIdentity());
 }
 function refreshTrackerStatus(force){
-  var status=currentTrackerStatus(),sig=JSON.stringify([status,alTmdbMetrics]);
+  var inspection=peerIdentity.inspectStatus(iina.mpv,localPeerIdentity()),status=inspection.status,sig=JSON.stringify([status,inspection.reason,alTmdbMetrics]);
   if(force||sig!==trackerStatusSignature){
     trackerStatusSignature=sig;
-    sidebar.postMessage("trackerStatus",{status:status,metrics:Object.assign({},alTmdbMetrics)});
+    sidebar.postMessage("trackerStatus",{status:status,reason:inspection.reason,metrics:Object.assign({},alTmdbMetrics)});
     if(cardVisible&&overlayTheme==="cinematic")overlay.postMessage("trackerStatus",{status:status});
   }
 }
