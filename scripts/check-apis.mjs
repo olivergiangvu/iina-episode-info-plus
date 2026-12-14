@@ -34,7 +34,7 @@ function loadDotEnv() {
 const INFO = JSON.parse(readFileSync(join(ROOT, "Info.json"), "utf8"));
 
 // Matches the plugin's own User-Agent; OpenSubtitles rejects requests without one.
-const UA = `EpisodeInfoPlus v${INFO.version}`;
+const UA = `EpisodeInfo v${INFO.version.split("-")[0]}`;
 const TIMEOUT_MS = 20000;
 const RETRIES = 3;
 // Upstream hiccups that say nothing about the plugin being broken.
