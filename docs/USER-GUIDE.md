@@ -28,6 +28,8 @@ Enable Automatic Lookup and Ask on pause when matching is uncertain to choose ve
 
 ### Native PiP rich metadata
 
+[See real macOS screenshots of native PiP, the main overlay and skip cue](SCREENSHOTS.md).
+
 Enable **PiP Rich Metadata Overlay**, with Synopsis and Cast as desired. Pause in native PiP to see the metadata card; resume to dismiss it. Poster and cast bitmaps use optional local FFmpeg (`brew install ffmpeg` if needed); missing art or FFmpeg falls back to text. Long descriptions are shortened to fit. During a recognized skip segment, the read-only cue indicates the existing Option+S shortcut. Custom clickable PiP buttons are not supported; shortcut behavior outside active IINA may vary.
 
 ## 4. Share a confirmed match with Trakt+

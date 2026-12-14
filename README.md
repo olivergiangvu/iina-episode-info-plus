@@ -20,6 +20,14 @@ See movie and episode details while watching in IINA, with automatic matching, s
 
 - Assisted matching: discover a confirmed companion match directly in the sidebar, verify it explicitly, and review before replacing an existing identity.
 
+## Screenshots
+
+![Native PiP rich metadata with poster and cast (v1.5.0 RC.1)](docs/screenshots/pip-rich-metadata-rc1.webp)
+
+![Cinematic main-player overlay (v1.5.0 RC.1)](docs/screenshots/main-cinematic-overlay-rc1.webp)
+
+[Full screenshot gallery and capture notes](docs/SCREENSHOTS.md) · [v1.6.0 R&D roadmap](docs/roadmap/v1.6.0-rd.md)
+
 ## Install
 
 1. Open **IINA → Settings → Plugins → Install from GitHub**.
