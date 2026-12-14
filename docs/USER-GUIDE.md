@@ -1,6 +1,6 @@
 # User guide — Episode Info Plus
 
-[Home](../README.md) · [Stable download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.8)
+[Home](../README.md) · [Stable download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.9)
 
 ## 1. Install and configure
 
@@ -30,9 +30,13 @@ Enable Automatic Lookup and Ask on pause when matching is uncertain to choose ve
 
 Install [Trakt Scrobbler Plus](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus) v0.2.11 or later if you want to share a manually confirmed match. After making a manual selection, select **Use confirmed Episode Info+ match** in the Trakt+ plugin menu, review the result and Apply. For the reverse direction, apply Manual Correction in Trakt+, then choose **Use confirmed Trakt+ match** in the EP+ menu. Use the same player and playlist entry within five minutes. Both plugins reverify IDs; unsupported mpv versions or missing proof leave ordinary independent operation unchanged. No token or raw media URL is exchanged.
 
+### Assisted matching
+
+A confirmed match from the other Plus plugin appears automatically in the sidebar for the same playback entry. The card distinguishes available, matching and differing identities. Select **Verify & use match** to request independent provider verification. A differing match requires explicit replacement. Cinematic's **Reserve space for IINA controls** setting is on by default; disable it if the native OSC is positioned elsewhere. Discovery itself uses local player data, not background provider requests. The five-minute claim lifetime remains unchanged.
+
 ## 5. Update or troubleshoot
 
-Use IINA's update mechanism or install the latest stable package over the existing Plus plugin. Quit with ⌘Q and reopen. Use v1.3.8, not retired v1.3.6 or v1.3.4.
+Use IINA's update mechanism or install the latest stable package over the existing Plus plugin. Quit with ⌘Q and reopen. Use v1.3.9, not retired v1.3.6 or v1.3.4.
 
 | Symptom | Check |
 | --- | --- |
