@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.5.0-beta.1 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.5.0-beta.2 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -10,7 +10,7 @@ const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
 const peerIdentity = require("./shared-verified-identity.js");
 const pipCompact = require("./pip-compact.js").create(iina.mpv, {
-  utils: utils, file: file,
+  utils: utils, file: file, http: iina.http, rich: true,
   getPoster: function(info) { return nowPlayingProbe && nowPlayingProbe.getCachedPoster(info); },
   log: function(msg) { iina.console.log("[EpInfo] PiP bitmap: " + msg); }
 });
@@ -1988,8 +1988,8 @@ function cardCastFor(d) {
   var path = d.isMovie ? "/movie/" + d.tmdbId + "/credits"
     : "/tv/" + d.tmdbId + "/season/" + d.season + "/episode/" + d.episode + "/credits";
   return alTmdb(path, {}, 168, function(c) {
-    return (c.cast || []).concat(c.guest_stars || []).filter(function(p) { return p && p.profile_path; }).slice(0, 4)
-      .map(function(p) { return { name: p.name || "", role: p.character || "", photo: "https://image.tmdb.org/t/p/w185" + p.profile_path }; });
+    return (c.cast || []).concat(c.guest_stars || []).filter(function(p) { return p && p.name; }).slice(0, 4)
+      .map(function(p) { return { name: p.name || "", role: p.character || "", photo: p.profile_path ? "https://image.tmdb.org/t/p/w185" + p.profile_path : "" }; });
   });
 }
 
@@ -2088,7 +2088,8 @@ function currentTrackerStatus(){
 function refreshPipCompact(){
   if(!pipLive)return;
   if(!pipActive||!cineOptions.pip||!overlayEnabled||!cardVisible||!currentEpisode||!core.status.paused){pipCompact.clear();return;}
-  pipCompact.render(currentEpisode,cineOptions.tracker!==false?currentTrackerStatus():null,cinematicProgress());
+  var richCast = typeof cardExtras !== "undefined" && cardCast && cardExtras.key === extrasKey(currentEpisode) ? cardExtras.cast : null;
+  pipCompact.render(currentEpisode,cineOptions.tracker!==false?currentTrackerStatus():null,cinematicProgress(),{synopsis:cineOptions.synopsis!==false,cast:richCast});
 }
 function refreshTrackerStatus(force){
   var inspection=peerIdentity.inspectStatus(iina.mpv,localPeerIdentity()),status=inspection.status,sig=JSON.stringify([status,inspection.reason,alTmdbMetrics]);

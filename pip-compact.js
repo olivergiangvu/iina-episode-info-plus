@@ -34,16 +34,17 @@ function build(d,status,progress,width){
   return lines.join("\n");
 }
 function create(mpv,deps){
-  const bitmap=deps?require("./pip-bitmap.js").create(mpv,deps):null;
+  const bitmap=deps&&!deps.rich?require("./pip-bitmap.js").create(mpv,deps):null;
+  const rich=deps&&deps.rich?require("./pip-rich.js").create(mpv,deps):null;
   let active=false,dirty=false,last="",supported=null;
-  function suspend(){active=false;last="";supported=null;if(bitmap)bitmap.suspend();}
+  function suspend(){active=false;last="";supported=null;if(bitmap)bitmap.suspend();if(rich)rich.suspend();}
   function clear(){
-    if(bitmap)bitmap.clear();
+    if(bitmap)bitmap.clear();if(rich)rich.clear();
     if(!active||!dirty)return false;
     try{mpv.command("osd-overlay",[ID,"none",""]);dirty=false;last="";return true;}catch(e){return false;}
   }
-  function start(){active=true;supported=null;last="";clear();if(bitmap)bitmap.start();}
-  function render(d,status,progress){
+  function start(){active=true;supported=null;last="";clear();if(bitmap)bitmap.start();if(rich)rich.start();}
+  function render(d,status,progress,options){
     if(!active)return false;
     try{
       if(supported===null){
@@ -54,6 +55,7 @@ function create(mpv,deps){
       const w=Number(mpv.getNumber("osd-width")),h=Number(mpv.getNumber("osd-height"));
       if(!(w>0&&h>0))return false;
       const width=Math.max(480,Math.min(2560,Math.round(720*w/h)));
+      if(rich)return rich.render(d,status,w,h,options);
       const payload=build(d,status,bitmap?null:progress,width);
       if(!payload){clear();return false;}
       const sig=width+"\n"+payload;

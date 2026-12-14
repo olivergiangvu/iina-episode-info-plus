@@ -1,0 +1,29 @@
+"use strict";
+const assert=require("node:assert/strict"),p=require("../pip-rich.js");
+const d={tmdbId:1,showTitle:"Crash",epTitle:"Episode 7",code:"S02E07",overview:"A long episode description with several words and a second sentence. ".repeat(8),rating:"8.1"};
+const cast=[{name:"Actor One",role:"Detective",photo:"https://image.tmdb.org/t/p/w185/a.jpg"},{name:"Actor Two",role:"Driver",photo:"https://image.tmdb.org/t/p/w185/b.jpg"}];
+const opt={synopsis:true,cast};
+for(const [w,h] of [[1280,720],[1920,1080],[640,360],[400,400],[2560,1080]]){
+ const b=p.build(d,{state:"ready"},opt,w,h,true);assert(b);const l=b.layout;
+ assert(l.bottom<=300);assert(l.tx<l.end);assert(b.payload.includes("Crash"));assert(b.payload.includes("S02E07"));assert(b.payload.includes("A long"));assert(!b.payload.includes("progress"));
+ for(const box of [l.poster,...l.portraits].filter(Boolean)){assert(box.x>=l.left&&box.x+box.w<=l.right);assert(box.y>=l.top&&box.y+box.h<=l.bottom);}
+ if(l.wide)assert(b.payload.includes("Actor One"));else assert.equal(l.portraits.length,0);
+}
+assert(!p.build({...d,metadataPending:true},null,opt,1280,720,true));
+assert(!p.build(d,null,{synopsis:false},1280,720,true).payload.includes("A long"));
+assert(p.build({tmdbId:1,isMovie:true,epTitle:"Movie X",code:"2026",overview:"Movie plot"},null,{},1280,720,false).payload.includes("Movie X"));
+assert(!p.clean("{\\pos(0,0)} \${x}").includes("\\"));
+assert(p.wrap("word ".repeat(80),20,2).length===2);
+let live=true,calls=[],downloads=0,execs=0,bytes=new Map();
+const mpv={command:(n,a)=>{assert(live);calls.push([n,a]);},getNative:()=>{assert(live);return [{name:"overlay-add"},{name:"overlay-remove"}];}};
+const deps={getPoster:info=>info?"/tmp/poster.jpg":null,log:()=>{},file:{exists:()=>true,delete:()=>{}},http:{download:async()=>{downloads++;}},utils:{resolvePath:s=>"/tmp/"+s.slice(5),fileInPath:()=>true,exec:async(p,a)=>{execs++;if(p==="/usr/bin/stat")return {status:0,stdout:String(bytes.get(a.at(-1)))};const m=/scale=(\d+):(\d+)/.exec(a[a.indexOf("-vf")+1]);bytes.set(a.at(-1),Number(m[1])*Number(m[2])*4);return {status:0};}}};
+async function run(){
+ const c=p.create(mpv,deps);c.start();assert(c.render(d,null,1280,720,opt));await new Promise(r=>setImmediate(r));
+ c.render(d,null,1280,720,opt);assert.equal(downloads,2);assert.equal(calls.filter(x=>x[0]==="overlay-add").length,3);
+ const n=calls.length,j=execs;c.render(d,null,1280,720,opt);assert.equal(calls.length,n);assert.equal(execs,j);
+ c.render(d,null,1280,720,{cast:[]});assert(calls.some(x=>x[0]==="overlay-remove"&&x[1][0]==="62"));
+ c.clear();assert(calls.some(x=>x[0]==="osd-overlay"&&x[1][1]==="none"));
+ c.suspend();live=false;const end=calls.length;assert(!c.render(d,null,1280,720,opt));assert.equal(calls.length,end);
+ console.log("PASS: rich PiP geometry, metadata, cast, opt-out, dedup, cleanup");
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
