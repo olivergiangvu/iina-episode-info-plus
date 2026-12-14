@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.4.0-beta.1 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.4.0-beta.2 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -10,6 +10,7 @@ const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
 const peerIdentity = require("./shared-verified-identity.js");
 var peerGeneration=0;
+peerIdentity.suspend();
 function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"episode");}
 // Messages to the overlay and sidebar go through messageSafe()
 const overlay = safeMessenger(iina.overlay, ["loadFile", "onMessage", "show", "hide", "setClickable"]);
@@ -75,7 +76,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-beta.1";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-beta.2";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -2962,6 +2963,7 @@ event.on("iina.window-loaded", function() {
 });
 
 event.on("iina.file-loaded", function() {
+  peerIdentity.resume();
   invalidatePeer();
   ++autoRequestSequence;
   clearCandidatePrompt();
@@ -3011,10 +3013,13 @@ event.on("mpv.pause.changed", function() {
   }
 });
 
-event.on("mpv.end-file",function(){invalidatePeer();stopPeerDiscovery();});
+event.on("mpv.end-file",function(){peerIdentity.suspend();invalidatePeer();stopPeerDiscovery();});
+// Shutdown can arrive after IINA has already destroyed its native mpv handle.
+event.on("mpv.shutdown",function(){peerIdentity.suspend();++peerGeneration;stopPeerDiscovery();});
 
 // Close the native overlay and invalidate outstanding work before the window dies.
 event.on("iina.window-will-close", function() {
+  peerIdentity.suspend();
   stopPeerDiscovery();
   invalidatePeer();
   ++autoRequestSequence;
