@@ -64,3 +64,8 @@ vm.runInContext(main.slice(a,b),ctx);
  assert(main.includes('peerIdentity.suspend();'));
  assert(main.includes('peerIdentity.resume();'));
  console.log("PASS: no native property reads or writes after teardown; file-loaded can resume transport");
+
+assert(p.publishStatus(m,p.snapshot(m),{...value,provenance:"preflight-verified"},t+4));
+assert.equal(p.readStatus(m,id,t+5).provenance,"preflight-verified");
+const noWrite=mock();noWrite.set=()=>{};
+assert.equal(p.publishStatus(noWrite,p.snapshot(noWrite),value,t+4),false,"silent native rejection must not report success");
