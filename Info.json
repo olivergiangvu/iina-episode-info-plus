@@ -1,7 +1,7 @@
 {
   "name": "Episode Info Plus",
   "identifier": "io.github.olivergiangvu.iinaepisodeinfoplus",
-  "version": "1.4.0-beta.5",
+  "version": "1.4.0-rc.1",
   "author": {
     "name": "Oliver Giang Vu (upstream Zain Imam)",
     "url": "https://github.com/olivergiangvu"
@@ -37,5 +37,5 @@
     "name": "Episode Info+"
   },
   "ghRepo": "olivergiangvu/iina-episode-info-plus",
-  "ghVersion": 44
+  "ghVersion": 45
 }
