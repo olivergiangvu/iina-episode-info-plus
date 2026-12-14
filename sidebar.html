@@ -509,7 +509,8 @@
       </span>
     </label>
   </div>
-  <div id="auto-status" style="display:none;font-size:11px;color:rgba(255,255,255,.5);line-height:1.45;margin-top:6px"></div>
+  <label style="display:block;margin:6px 0;font-size:11px"><input id="ask-unsure" type="checkbox" onchange="setAskOn(this.checked)"> Ask on pause when matching is uncertain</label>
+<div id="auto-status" style="display:none;font-size:11px;color:rgba(255,255,255,.5);line-height:1.45;margin-top:6px"></div>
   <details id="epplus-metadata-diagnostics" style="margin-top:6px">
     <summary style="font-size:10px;opacity:.8;cursor:pointer">Metadata API diagnostics</summary>
     <button id="epplus-metadata-test" onclick="epplusTestMetadata()" style="background:rgba(130,140,150,.12);border:1px solid rgba(130,140,150,.35);border-radius:5px;padding:5px 7px;color:inherit;font-size:11px;margin-top:6px;cursor:pointer">Test metadata APIs</button>
@@ -768,21 +769,28 @@
     <input type="range" id="opacity-slider" min="0" max="100" value="72" oninput="doSetOpacity(this.value)" />
     <span id="opacity-val">72%</span>
   </div>
-  <div class="op-row" style="margin-top:7px">
+  <div class="op-row" id="position-row" style="margin-top:7px">
     <div class="sl" style="margin:0;flex:0 0 62px;white-space:nowrap">Position</div>
     <input type="range" id="vpos-slider" min="0" max="100" value="50" oninput="doSetVPos(this.value)" />
     <span id="vpos-val">Center</span>
   </div>
   <div class="op-row" style="margin-top:7px">
     <div class="sl" style="margin:0;flex:0 0 62px;white-space:nowrap">Theme</div>
-    <div id="theme-pills" style="display:flex;gap:4px;flex:1">
+    <div id="theme-pills" style="display:flex;flex-wrap:wrap;gap:4px;flex:1">
       <button class="thm" data-t="classic" onclick="doSetTheme('classic')">Classic</button>
       <button class="thm" data-t="compact" onclick="doSetTheme('compact')">Compact</button>
       <button class="thm" data-t="poster"  onclick="doSetTheme('poster')">Poster</button>
       <button class="thm" data-t="glass" onclick="doSetTheme('glass')">Glass</button>
+      <button class="thm" data-t="cinematic" onclick="doSetTheme('cinematic')">Cinematic</button>
     </div>
   </div>
 
+  <div id="cine-options" style="display:none;margin:8px 0;font-size:12px">
+    <label><input id="cine-synopsis" type="checkbox" onchange="saveCineOptions()"> Synopsis</label> ·
+    <label><input id="cine-artwork" type="checkbox" onchange="saveCineOptions()"> Artwork</label> ·
+    <label><input id="cine-controls" type="checkbox" onchange="saveCineOptions()"> Controls</label>
+    <div class="op-note">Full-frame gradient; Up Next is hidden until requested.</div>
+  </div>
   <div class="op-row" id="glass-row" style="margin-top:7px;display:none">
     <div class="sl" style="margin:0;flex:0 0 62px;white-space:nowrap">Style</div>
     <div id="glass-pills" style="display:flex;gap:4px;flex:1">
@@ -791,7 +799,7 @@
       <button class="thm" data-g="clear" onclick="doSetGlassStyle('clear')">Clear</button>
     </div>
   </div>
-  <div class="op-row" style="margin-top:7px">
+  <div class="op-row" id="width-row" style="margin-top:7px">
     <div class="sl" style="margin:0;flex:0 0 62px;white-space:nowrap">Width</div>
     <input type="range" id="width-slider" min="40" max="100" value="100" oninput="doSetWidth(this.value)" style="flex:1;min-width:0" />
     <span id="width-val" style="font-size:11px;min-width:35px;text-align:right">Auto</span>
@@ -1182,6 +1190,8 @@ function pickEp(idx) {
 }
 
 function saveSelection(info) {
+  iina.postMessage("cancelCandidateLookup",{});
+  autoShown=false;
   try{localStorage.setItem("epinfo_ep", JSON.stringify(info));}catch(e){}
   saveCurrentUrlInfo(info); // remember per-URL
   pushRecent(info); // and Recent Picks
@@ -1276,6 +1286,7 @@ function paintAutoToggle(on) {
   if (th) th.style.left = on ? "21px" : "3px";
 }
 paintAutoToggle(autoLookupOn());
+document.getElementById("ask-unsure").checked=askOn();
 
 function loadAutoMap() {
   try { return JSON.parse(localStorage.getItem("epinfo_auto_map") || "{}") || {}; }
@@ -1325,9 +1336,13 @@ function autoStatus(text, detail) {
   el.style.display = text ? "block" : "none";
 }
 
+function askOn(){return localStorage.getItem("epinfo_ask_unsure")!=="false";}
+function setAskOn(on){localStorage.setItem("epinfo_ask_unsure",String(!!on));iina.postMessage("setAskEnabled",{on:!!on&&autoLookupOn()});}
 function doToggleAutoLookup(on) {
   try { localStorage.setItem("epinfo_auto_lookup", on ? "true" : "false"); } catch(e) {}
   paintAutoToggle(on);
+  iina.postMessage("setAskEnabled",{on:!!on&&askOn()});
+  if(!on)iina.postMessage("cancelCandidateLookup",{});
   if (on) {
     if (currentVideoUrl && !document.getElementById("saved").classList.contains("on")) startAutoLookup(currentVideoUrl);
   } else {
@@ -1376,6 +1391,18 @@ function showAutoMatch(info) {
   autoStatus(info.metadataPending ? "Episode recognized from playback filename · fetching metadata" : "Matched and verified via "+verifiedSource);
 }
 
+iina.onMessage("peerPicked",function(d){
+  if(d&&d.url===currentVideoUrl&&d.info)saveSelection(d.info);
+});
+iina.onMessage("askPicked",function(d){
+  if(!d||d.url!==currentVideoUrl||!autoLookupOn()||!askOn()||!d.info)return;
+  if(document.getElementById("saved").classList.contains("on")&&!autoShown)return;
+  saveSelection(d.info);
+});
+iina.onMessage("askSearch",function(d){
+  if(!d||d.url!==currentVideoUrl)return;
+  var q=document.getElementById("q");if(q&&!q.value&&d.query){q.value=d.query;if(TK)doSearch(true);}if(q)q.focus();
+});
 iina.onMessage("autoLookupResult", function(d) {
   if (!d || d.url !== currentVideoUrl || !autoLookupOn()) return;
   // A pick made while the lookup ran wins.
@@ -1621,9 +1648,10 @@ function paintThemePills(t) {
   paintWidth(t);
   paintPosterSide(t);
   paintGlassStyle(t);
+  paintCineOptions(t);
 }
 // Card width; unset is the theme's own (Auto)
-var THEME_WIDTH = { classic: 100, compact: 100, poster: 72, glass: 76 };
+var THEME_WIDTH = { classic: 100, compact: 100, poster: 72, glass: 76, cinematic: 100 };
 function savedWidth() {
   var v = parseInt(localStorage.getItem("epinfo_overlay_width") || "", 10);
   return isNaN(v) ? null : Math.max(40, Math.min(100, v));
@@ -1659,7 +1687,7 @@ function paintPosterSide(t) {
     pills[i].className = "thm" + (pills[i].getAttribute("data-p") === v ? " on" : "");
   }
   t = t || localStorage.getItem("epinfo_overlay_theme") || "classic";
-  document.getElementById("poster-row").style.display = t === "compact" ? "none" : "";
+  document.getElementById("poster-row").style.display = (t === "compact" || t === "cinematic") ? "none" : "";
 }
 function doSetPosterSide(v) {
   var side = v === "left" || v === "right" ? v : null;
@@ -1708,6 +1736,8 @@ function doToggleNext(on) {
 }
 // Only what differs from the defaults
 function sendCardSettings() {
+  sendCineSettings();
+  iina.postMessage("setAskEnabled",{on:autoLookupOn()&&askOn()});
   var w = savedWidth();
   if (w !== null) iina.postMessage("setOverlayWidth", { value: w });
   var ps = savedPosterSide();
@@ -1723,6 +1753,16 @@ function sendCardSettings() {
   paintCardSwitches();
 })();
 
+function cineSettings(){return {synopsis:cardFlag("epinfo_cine_synopsis",true),artwork:cardFlag("epinfo_cine_artwork",false),controls:cardFlag("epinfo_cine_controls",true)};}
+function paintCineOptions(t){
+  var cine=t==="cinematic",o=cineSettings();
+  document.getElementById("cine-options").style.display=cine?"block":"none";
+  document.getElementById("position-row").style.display=cine?"none":"";
+  document.getElementById("width-row").style.display=cine?"none":"";
+  ["synopsis","artwork","controls"].forEach(function(k){document.getElementById("cine-"+k).checked=o[k];});
+}
+function sendCineSettings(){iina.postMessage("setCineOptions",cineSettings());}
+function saveCineOptions(){["synopsis","artwork","controls"].forEach(function(k){localStorage.setItem("epinfo_cine_"+k,String(document.getElementById("cine-"+k).checked));});sendCineSettings();}
 function doSetTheme(t) {
   try { localStorage.setItem("epinfo_overlay_theme", t); } catch(e) {}
   paintThemePills(t);

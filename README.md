@@ -2,18 +2,19 @@
 
 See movie and episode details while watching in IINA, with automatic matching, subtitles, skip-intro support and adaptive Light/Dark overlays.
 
-[![Stable](https://img.shields.io/badge/Stable-v1.3.7-blue)](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.7) [![CI](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml/badge.svg)](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml)
+[![Stable](https://img.shields.io/badge/Stable-v1.3.8-blue)](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.8) [![CI](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml/badge.svg)](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml)
 
-[Download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.7) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v1.3.7.md)
+[Download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.8) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v1.3.8.md)
 
 ## Features
 
-- Movie/episode info on pause, poster artwork, synopsis, optional Cast and Up Next.
+- Five pause themes including Cinematic, with optional Cast, poster, playback controls and spoiler-safe Up Next.
 - Automatic matching for local files and supported AIOStreams/Comet/DMM-style streaming titles.
 - TMDB details with TVmaze fallback for TV; manual selection for uncertain matches.
 - Subtitle and Skip Intro integration, configurable Glass appearance and overlay layout.
 - Native macOS Now Playing artwork where supported by IINA.
 - Optional authenticated identity handoff from a compatible AIOIINABridge app.
+- Interactive candidate selection and optional confirmed-match exchange with [Trakt Scrobbler Plus](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus).
 
 ## Install
 
@@ -23,7 +24,7 @@ See movie and episode details while watching in IINA, with automatic matching, s
 4. Open **Episode Info+** and configure your TMDB API key and any subtitle provider credentials you use.
 5. Play a movie or episode and pause to see the overlay.
 
-You can also install the stable `.iinaplgz` from Releases. Use **v1.3.7 or newer qualified Stable**; v1.3.6 and v1.3.4 are retired incomplete packages.
+You can also install the stable `.iinaplgz` from Releases. Use **v1.3.8 or newer qualified Stable**; v1.3.6 and v1.3.4 are retired incomplete packages.
 
 ## Use it
 
