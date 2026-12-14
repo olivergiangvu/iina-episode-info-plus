@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.3.8-beta.4 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.3.8 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -75,7 +75,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8-beta.4";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
