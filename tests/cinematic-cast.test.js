@@ -4,7 +4,7 @@ const html=fs.readFileSync(require("node:path").join(__dirname,"../overlay.html"
 const row={style:{},children:[],set textContent(v){this.children=[];},appendChild(x){this.children.push(x)}};
 const element=tag=>({tag,children:[],appendChild(x){this.children.push(x)}});
 const ctx=vm.createContext({ui:()=>row,document:{createElement:element}});
-const a=html.indexOf("function renderCinematicCast("),b=html.indexOf("function renderCinematic(d)",a);
+const a=html.indexOf("function renderCinematicCast("),b=html.indexOf("function renderTrackerStatus(",a);
 assert(a>=0&&b>a);vm.runInContext(html.slice(a,b),ctx);
 ctx.renderCinematicCast(Array.from({length:6},(_,i)=>({name:"Actor "+i,role:"Hero (voice) / Extra",photo:i===0?"https://image.tmdb.org/t/p/w185/abc.jpg":"https://untrusted.invalid/image.jpg"})));
 assert.equal(row.style.display,"flex");assert.equal(row.children.length,4);

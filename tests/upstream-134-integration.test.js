@@ -12,7 +12,7 @@ function segment(text,begin,end){
  assert(i>=0&&j>i,"Missing source segment: "+begin);
  return text.slice(i,j);
 }
-const realTmdb=segment(main,"async function alTmdb(","async function alSearch(");
+const realTmdb=segment(main,"var alTmdbPending=","async function alSearch(");
 const realSearch=segment(side,"async function doSearch(auto)","// Escape text going into innerHTML");
 const realSelection=segment(side,"function pickItem(item) {","function saveSelection(info) {");
 const realResend=segment(side,'iina.onMessage("resendSettings",function(){',"function updateToggleVisual(");

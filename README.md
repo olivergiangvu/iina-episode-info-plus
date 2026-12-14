@@ -2,9 +2,9 @@
 
 See movie and episode details while watching in IINA, with automatic matching, subtitles, skip-intro support and adaptive Light/Dark overlays.
 
-[![Stable](https://img.shields.io/badge/Stable-v1.3.9-blue)](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.9) [![CI](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml/badge.svg)](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml)
+[![Stable](https://img.shields.io/badge/Stable-v1.4.1-blue)](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.4.1) [![CI](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml/badge.svg)](https://github.com/olivergiangvu/iina-episode-info-plus/actions/workflows/episode-info-plus-ci.yml)
 
-[Download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.9) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v1.3.9.md)
+[Download](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.4.1) · [User guide](docs/USER-GUIDE.md) · [Release notes](docs/releases/v1.4.1.md)
 
 ## Features
 
@@ -13,6 +13,7 @@ See movie and episode details while watching in IINA, with automatic matching, s
 - TMDB details with TVmaze fallback for TV; manual selection for uncertain matches.
 - Subtitle and Skip Intro integration, configurable Glass appearance and overlay layout.
 - Native macOS Now Playing artwork where supported by IINA.
+- Opt-in compact native PiP text overlay on pause, using existing metadata and Trakt+ resume readiness. Native transport controls remain unchanged.
 - Optional authenticated identity handoff from a compatible AIOIINABridge app.
 - Interactive candidate selection and optional confirmed-match exchange with [Trakt Scrobbler Plus](https://github.com/olivergiangvu/iina-trakt-scrobbler-plus).
 
@@ -26,7 +27,7 @@ See movie and episode details while watching in IINA, with automatic matching, s
 4. Open **Episode Info+** and configure your TMDB API key and any subtitle provider credentials you use.
 5. Play a movie or episode and pause to see the overlay.
 
-You can also install the stable `.iinaplgz` from Releases. Use **v1.3.9 or newer qualified Stable**; v1.3.6 and v1.3.4 are retired incomplete packages.
+You can also install the stable `.iinaplgz` from Releases. Use **v1.4.1 or newer qualified Stable**; v1.3.6 and v1.3.4 are retired incomplete packages.
 
 ## Use it
 
