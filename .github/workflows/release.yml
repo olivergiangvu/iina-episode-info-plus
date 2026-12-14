@@ -1,80 +1,33 @@
-name: Publish Episode Info Plus releases
+name: Retire incomplete v1.3.6 release
+# Legacy auto-publisher retired: the canonical publisher is episode-info-plus-ci.yml.
+# This narrowly scoped correction preserves the immutable v1.3.6 tag and asset for traceability.
 on:
   push:
     branches: [main]
     paths:
-      - Info.json
-      - main.js
-      - episode-plus-identity.js
-      - episode-plus-tvmaze.js
-      - episode-plus-http.js
-      - episode-plus-aios.js
-      - sidebar.html
-      - overlay.html
       - .github/workflows/release.yml
-  workflow_dispatch:
 permissions:
   contents: write
-concurrency:
-  group: episode-info-plus-release
-  cancel-in-progress: false
 jobs:
-  release:
+  retire_v136:
+    if: github.repository == 'olivergiangvu/iina-episode-info-plus' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Validate source and manifest
-        run: |
-          node --check main.js
-          node --check episode-plus-identity.js
-          node --check episode-plus-tvmaze.js
-          node --check episode-plus-http.js
-          node --check episode-plus-aios.js
-          node tests/episode-plus-identity.test.js
-          node tests/mystic-nine-autolookup.test.js
-          node tests/upstream-134-integration.test.js
-          node tests/upstream-135-integration.test.js
-          node tests/upstream-135-ui-integration.test.js
-          node tests/glass-parity.test.js
-          node <<'NODE'
-          const i = require('./Info.json');
-          if (i.ghRepo !== 'olivergiangvu/iina-episode-info-plus' ||
-              !Number.isInteger(i.ghVersion) || i.ghVersion < 1 ||
-              !/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(i.version))
-            throw new Error('Invalid auto-update manifest');
-          NODE
-      - name: Build installable IINA package
-        run: |
-          mkdir -p dist
-          V="$(node -p 'require("./Info.json").version')"
-          zip -q -r "dist/Episode-Info-Plus-$V.iinaplgz" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js sidebar.html overlay.html LICENSE
-          unzip -t "dist/Episode-Info-Plus-$V.iinaplgz"
-          echo "VERSION=$V" >> "$GITHUB_ENV"
-      - name: Publish versioned release (stable or prerelease)
+      - name: Demote incomplete release; preserve historical tag and asset
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
         run: |
-          TAG="v$VERSION"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists. Keeping its immutable asset."
-            exit 0
+          set -euo pipefail
+          if gh release view v1.3.6 >/dev/null 2>&1; then
+            gh release view v1.3.6 --json body --jq .body > /tmp/v136-notes.md
+            if ! grep -Fq 'RETIRED_PACKAGE_INCOMPLETE' /tmp/v136-notes.md; then
+              printf '\n\n## RETIRED_PACKAGE_INCOMPLETE\n\nDo not install this release. The obsolete parallel publisher omitted protected Now Playing and AIO identity modules. Its original tag and asset remain historical; use the separately qualified replacement.\n' >> /tmp/v136-notes.md
+            fi
+            gh release edit v1.3.6 --prerelease --latest=false --title 'Episode Info Plus v1.3.6 — Retired (incomplete package)' --notes-file /tmp/v136-notes.md
           fi
-          if [[ "$VERSION" == *-* ]]; then
-            cat > /tmp/notes.md <<'NOTES'
-          Episode Info Plus prerelease — independent fork of Zain Imam's IINA Episode Info.
-
-          Playback-aware metadata matching with IMDb/filename/conflict checks, adaptive Light/Dark UI, and the original subtitle and skip-intro functionality. Review beta changes before production use.
-          NOTES
-            gh release create "$TAG" "dist/Episode-Info-Plus-$VERSION.iinaplgz" \
-              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "Episode Info Plus $VERSION" --notes-file /tmp/notes.md \
-              --prerelease --latest=false
-          else
-            NOTES_FILE="docs/releases/v$VERSION.md"
-            test -s "$NOTES_FILE" || { echo "Missing versioned stable release notes $NOTES_FILE"; exit 1; }
-            cp "$NOTES_FILE" /tmp/notes.md
-            gh release create "$TAG" "dist/Episode-Info-Plus-$VERSION.iinaplgz" \
-              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "Episode Info Plus v$VERSION — Stable" --notes-file /tmp/notes.md \
-              --latest
+          if ! gh release view v1.3.7 >/dev/null 2>&1; then
+            gh release edit v1.3.5 --latest
           fi
+          gh release view v1.3.6 --json isPrerelease,url
