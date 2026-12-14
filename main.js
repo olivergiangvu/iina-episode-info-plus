@@ -2038,7 +2038,7 @@ async function verifiedPeerInfo(v){
     if(!(d.runtime>0)||!alLengthFits(duration,d.runtime,1))return null;
     info=alMovieInfo(d);
   }
-  return {info:info,identity:{kind:v.kind,tmdb:Number(d.id),imdb:String(d.imdb||""),year:alYearOf(d.date)||null,season:v.season,episode:v.episode}};
+  return {info:info,identity:{kind:v.kind,tmdb:Number(d.id),imdb:String(d.imdb||""),year:alYearOf(d.date)||null,season:v.season,episode:v.episode,label:v.kind==="episode"?d.name:d.title}};
 }
 async function shareUserSelection(info){
   invalidatePeer();
