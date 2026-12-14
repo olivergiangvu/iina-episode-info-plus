@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.4.0-beta.5 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.4.0-rc.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -76,7 +76,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-beta.5";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-rc.1";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -168,7 +168,7 @@ var overlayEnabled     = true; // set from the sidebar
 var overlayVerticalPos = 50;     // 0=top, 50=center, 100=bottom
 var pauseDelay         = 3;      // seconds before overlay shows on pause
 var overlayTheme       = "classic"; // classic | compact | poster | glass | cinematic
-var cineOptions = {synopsis:true, artwork:false, controls:true, safeArea:true};
+var cineOptions = {synopsis:true, artwork:false, controls:true, safeArea:true,tracker:true};
 var cineWatcher = null;
 var askEnabled = false, askVisible = false, askFor = null, askSequence = 0;
 var autoRequestSequence = 0;
@@ -213,7 +213,7 @@ function showOverlay(d) {
     verticalPos: overlayVerticalPos,
     theme:       overlayTheme,
     cineOptions: cineOptions,
-    trackerStatus: currentTrackerStatus(),
+    trackerStatus: cineOptions.tracker!==false?currentTrackerStatus():null,
     progress: cinematicProgress(),
     isMovie: !!d.isMovie
   };
@@ -2081,7 +2081,7 @@ function refreshTrackerStatus(force){
   if(force||sig!==trackerStatusSignature){
     trackerStatusSignature=sig;
     sidebar.postMessage("trackerStatus",{status:status,reason:inspection.reason,metrics:Object.assign({},alTmdbMetrics)});
-    if(cardVisible&&overlayTheme==="cinematic")overlay.postMessage("trackerStatus",{status:status});
+    if(cardVisible&&overlayTheme==="cinematic")overlay.postMessage("trackerStatus",{status:cineOptions.tracker!==false?status:null});
   }
 }
 function refreshPeerPreview(force){
@@ -2230,7 +2230,7 @@ function registerSidebarHandlers() {
   });
 
   sidebar.onMessage("setCineOptions",function(d){
-    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false,safeArea:!d||d.safeArea!==false};
+    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false,safeArea:!d||d.safeArea!==false,tracker:!d||d.tracker!==false};
     if(cardVisible&&currentEpisode&&overlayTheme==="cinematic")showOverlay(currentEpisode);
   });
   sidebar.onMessage("setAskEnabled",function(d){askEnabled=!!(d&&d.on);if(!askEnabled)clearCandidatePrompt();else showCandidatePrompt();});
