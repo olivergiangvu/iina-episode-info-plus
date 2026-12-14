@@ -26,6 +26,7 @@ jobs:
           node --check trusted-series-aliases.js
           node --check aio-identity-sidecar.js
           node --check shared-verified-identity.js
+          node --check pip-compact.js
           node --check tests/aio-identity-sidecar.test.js
           node --check tests/aio-sidecar-integration.test.js
           node --check tests/learned-episode-identity.test.js
@@ -50,6 +51,7 @@ jobs:
           node tests/shared-verified-identity.test.js
           node tests/assisted-identity-ux.test.js
           node tests/playback-intelligence.test.js
+          node tests/pip-compact.test.js
       - name: Permanent capability and native Now Playing regression gates
         run: |
           node tests/release-capabilities.test.js
@@ -60,7 +62,7 @@ jobs:
           mkdir -p dist
           V="$(node -p 'require("./Info.json").version')"
           OUT="dist/Episode-Info-Plus-$V.iinaplgz"
-          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js sidebar.html overlay.html LICENSE
+          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js pip-compact.js sidebar.html overlay.html LICENSE
           unzip -tq "$OUT"
           node scripts/verify-plugin-package.js "$OUT"
       - uses: actions/upload-artifact@v4
