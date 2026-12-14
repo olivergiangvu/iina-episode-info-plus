@@ -46,6 +46,7 @@ jobs:
           node tests/upstream-136-phase1.test.js
           node tests/upstream-136-phase2.test.js
           node tests/cinematic-cast.test.js
+          node tests/shared-verified-identity.test.js
       - name: Permanent capability and native Now Playing regression gates
         run: |
           node tests/release-capabilities.test.js
@@ -56,7 +57,7 @@ jobs:
           mkdir -p dist
           V="$(node -p 'require("./Info.json").version')"
           OUT="dist/Episode-Info-Plus-$V.iinaplgz"
-          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js sidebar.html overlay.html LICENSE
+          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js sidebar.html overlay.html LICENSE
           unzip -tq "$OUT"
           node scripts/verify-plugin-package.js "$OUT"
       - uses: actions/upload-artifact@v4
