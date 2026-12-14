@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.5.0-rc.1 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.5.0-rc.2 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");

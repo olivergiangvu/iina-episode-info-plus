@@ -21,6 +21,20 @@ const synopsis="Ki Tae-hyung races through the city, putting TCI under threat. M
 const refined=p.build({...d,overview:synopsis}, {state:"ready"}, {cast:[{name:"Kwak Sun-young",role:"Min So-hee",photo:cast[0].photo}]},1280,720,true);
 assert(refined.payload.includes("Kwak Sun-young"));assert(refined.payload.includes("putting TCI"));assert(refined.payload.includes("difficult")&&refined.payload.includes("choice"));
 for(const line of p.wrapPixels("漢字 ".repeat(80),26,190,3))assert(p.measure(line,26,false)<=190);
+// Screenshot-derived width regression: the old estimator wrapped after TCI.
+const observed="Ki Tae-hyung races through the city, putting TCI under threat. Meanwhile, Sung Young-gil is found dead in the same manner as Nam In-jung in the past.";
+const v=p.build({...d,overview:observed},{state:"ready"},opt,1280,720,true);
+const span=v.layout.end-v.layout.tx-8;
+const old=p.wrapPixels(observed,26,span,3),improved=p.wrapPixels(observed,26,span,3,p.measureSynopsis);
+assert(improved[0].length>old[0].length);
+assert.equal(improved.join(" "),observed);
+assert(v.payload.includes("in the past."));
+assert(p.measureSynopsis("漢字",26)===p.measure("漢字",26,false));
+for(const s of ["Wide WMWM text ".repeat(30),"漢字テスト ".repeat(30),"Tiếng Việt có dấu ".repeat(30)]){
+  const lines=p.wrapPixels(s,26,span,3,p.measureSynopsis);assert(lines.length<=3);
+  for(const line of lines)assert(p.measureSynopsis(line,26)<=span);
+}
+assert.deepEqual(p.wrapPixels("one two three",20,p.measureSynopsis("one two",20),3,p.measureSynopsis),["one two","three"]);
 let live=true,calls=[],downloads=0,execs=0,bytes=new Map();
 const mpv={command:(n,a)=>{assert(live);calls.push([n,a]);},getNative:()=>{assert(live);return [{name:"overlay-add"},{name:"overlay-remove"}];}};
 const deps={getPoster:info=>info?"/tmp/poster.jpg":null,log:()=>{},file:{exists:()=>true,delete:()=>{}},http:{download:async()=>{downloads++;}},utils:{resolvePath:s=>"/tmp/"+s.slice(5),fileInPath:()=>true,exec:async(p,a)=>{execs++;if(p==="/usr/bin/stat")return {status:0,stdout:String(bytes.get(a.at(-1)))};const m=/scale=(\d+):(\d+)/.exec(a[a.indexOf("-vf")+1]);bytes.set(a.at(-1),Number(m[1])*Number(m[2])*4);return {status:0};}}};

@@ -27,19 +27,35 @@ function glyphWidth(c){
   return .56;
 }
 function measure(t,size,bold){return Array.from(t).reduce((n,c)=>n+glyphWidth(c),0)*size*(bold?1.10:1.04);}
-function fit(v,size,max,bold){
-  const s=clean(v);if(measure(s,size,bold)<=max)return s;
-  let out="";for(const c of s){if(measure(out+c+"…",size,bold)>max)break;out+=c;}
+// RC.1 Mac screenshot: regular Latin synopsis occupies about 72–75%
+// of the old estimated width. Apply a conservative 0.79 calibration ONLY
+// to Latin synopsis glyphs; retain conservative CJK/fallback metrics.
+// This is not an exact font measurement; ASS clip remains the hard boundary.
+function synopsisGlyph(c){
+  return glyphWidth(c)*(/[\u0020-\u024f\u1e00-\u1eff\u2000-\u206f]/u.test(c)?0.79:1);
+}
+function measureSynopsis(t,size){
+  return Array.from(t).reduce((n,c)=>n+synopsisGlyph(c),0)*size*1.04;
+}
+function fitWith(v,size,max,bold,metric){
+  const s=clean(v);if(metric(s,size,bold)<=max)return s;
+  let out="";for(const c of s){if(metric(out+c+"…",size,bold)>max)break;out+=c;}
   return out.trimEnd()+"…";
 }
-function wrapPixels(v,size,max,limit){
+function fit(v,size,max,bold){return fitWith(v,size,max,bold,measure);}
+function wrapPixels(v,size,max,limit,metric=measure){
   let chars=Array.from(clean(v));const lines=[];
+  if(!(max>0&&size>0&&limit>0))return lines;
   while(chars.length&&lines.length<limit){
-    const rest=chars.join("");if(measure(rest,size,false)<=max){lines.push(rest);break;}
-    if(lines.length===limit-1){lines.push(fit(rest,size,max,false));break;}
-    let n=0,used=0;while(n<chars.length&&used+glyphWidth(chars[n])*size*1.04<=max){used+=glyphWidth(chars[n])*size*1.04;n++;}
-    n=Math.max(1,n);const prefix=chars.slice(0,n).join("");const space=prefix.lastIndexOf(" ");
-    if(space>prefix.length*.55)n=Array.from(prefix.slice(0,space)).length;
+    const rest=chars.join("");if(metric(rest,size,false)<=max){lines.push(rest);break;}
+    if(lines.length===limit-1){lines.push(fitWith(rest,size,max,false,metric));break;}
+    let n=0,used=0;while(n<chars.length&&used+metric(chars[n],size,false)<=max){used+=metric(chars[n],size,false);n++;}
+    n=Math.max(1,n);
+    // Do not backtrack when a complete word already fits exactly.
+    if(chars[n]&&chars[n]!==" "&&chars[n-1]!==" "){
+      let space=n-1;while(space>=0&&chars[space]!==" ")space--;
+      if(space>n*.55)n=space;
+    }
     lines.push(chars.splice(0,n).join("").trim());while(chars[0]===" ")chars.shift();
   }
   return lines;
@@ -67,8 +83,8 @@ function build(d,status,options,w,h,hasPoster){
     const path="m "+r+" 0 l "+(w-r)+" 0 b "+w+" 0 "+w+" 0 "+w+" "+r+" l "+w+" "+(h-r)+" b "+w+" "+h+" "+w+" "+h+" "+(w-r)+" "+h+" l "+r+" "+h+" b 0 "+h+" 0 "+h+" 0 "+(h-r)+" l 0 "+r+" b 0 0 0 0 "+r+" 0";
     lines.push("{\\an7\\pos("+x+","+y+")\\bord0\\shad0\\1c&H"+color+"&\\1a&H"+alpha+"&\\p1}"+path+"{\\p0}");
   }
-  function text(x,y,size,t,bold,right,color){
-    const max=Math.max(8,right-x-2);t=fit(t,size,max,bold);
+  function text(x,y,size,t,bold,right,color,metric=measure){
+    const max=Math.max(8,right-x-2);t=fitWith(t,size,max,bold,metric);
     if(t)lines.push("{\\an7\\pos("+x+","+y+")\\clip("+x+","+Math.max(0,y-2)+","+right+","+Math.min(l.bottom,y+Math.ceil(size*1.35))+")\\fnHelvetica Neue\\fs"+size+"\\bord0\\shad0\\1c&H"+color+"&\\b"+(bold?1:0)+"\\q2}"+t);
   }
   rounded(l.left,l.top,l.right-l.left,l.bottom-l.top,14,"171311","20");
@@ -87,7 +103,7 @@ function build(d,status,options,w,h,hasPoster){
   const hasNames=!l.portraitCol&&l.names.length;
   const limit=l.bottom-12-(hasNames?28:0),step=l.small?29:30;
   const count=Math.max(0,Math.min(l.small?3:4,Math.floor((limit-y)/step)));
-  if((!options||options.synopsis!==false)&&count)for(const line of wrapPixels(d.overview,body,l.end-l.tx-4,count)){text(l.tx,y,body,line,false,l.end,"F4F2EF");y+=step;}
+  if((!options||options.synopsis!==false)&&count)for(const line of wrapPixels(d.overview,body,l.end-l.tx-8,count,measureSynopsis)){text(l.tx,y,body,line,false,l.end,"F4F2EF",measureSynopsis);y+=step;}
   if(hasNames)text(l.tx,l.bottom-33,21,"Cast: "+l.names.map(p=>clean(p.name)).join(" · "),false,l.end,"CEC8C0");
   if(l.portraitCol){
     text(l.end+20,l.top+15,19,"CAST",true,l.right-16,"AFA9A1");
@@ -126,4 +142,4 @@ function create(mpv,deps){
   }
   return {start,suspend,clear,render};
 }
-module.exports={create,build,layout,wrap,clean,measure,fit,wrapPixels};
+module.exports={create,build,layout,wrap,clean,measure,measureSynopsis,fit,wrapPixels};
