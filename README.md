@@ -8,7 +8,7 @@ Maintained as an independent fork of [Zain Imam's Episode Info](https://github.c
 
 ## Episode Info Plus features
 
-**Installed beta observation (2026-12-14):** the audited Mac has `1.3.5-beta.2` (`ghVersion` 30), matching the [beta source tag](https://github.com/olivergiangvu/iina-episode-info-plus/tree/v1.3.5-beta.2). This is not the published Stable; the installable package and protected-feature acceptance still require verification. Do not downgrade a working beta solely to match the stable version label. Proposed next stable: `1.3.6`, `ghVersion` greater than 30, subject to the release policy.
+**Installed beta observation (2026-12-14):** the audited Mac has `1.3.5-beta.2` (`ghVersion` 30), matching the [beta source tag](https://github.com/olivergiangvu/iina-episode-info-plus/tree/v1.3.5-beta.2). Installed `main.js` SHA-256 exactly matches the beta.2 source tag. This is not the published Stable; the complete installable package and protected-feature acceptance still require verification. Do not downgrade a working beta solely to match the stable version label. Proposed next stable: `1.3.6`, `ghVersion` greater than 30, subject to the release policy.
 
 **Current Stable: [v1.3.5](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.5)** — promoted 12 November 2026 after CI and user-reported Mac verification. Restores verified TMDB poster artwork in native macOS Now Playing via mpv attached pictures, preserves v1.3.4 matching and adds permanent package/regression gates. [Release notes](docs/releases/v1.3.5.md). v1.3.4 is retained as a historical, non-compliant prerelease, not recommended for installation.
 
