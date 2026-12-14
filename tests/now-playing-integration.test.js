@@ -23,8 +23,18 @@ for (const anchor of [
 ]) {
   assert(source.includes(anchor), "Now Playing integration missing: " + anchor);
 }
-assert.equal((source.match(/nowPlayingProbe\.invalidate\(\)/g) || []).length, 2,
-  "invalidate artwork downloads on BOTH media switch and cleared selection");
+// Require invalidation in each lifecycle handler, rather than counting calls globally.
+for (const anchor of [
+  'sidebar.onMessage("clearEpisode", function()',
+  'event.on("iina.file-loaded", function()',
+  'event.on("iina.window-will-close", function()'
+]) {
+  const start=source.indexOf(anchor);
+  assert(start>=0, "Missing lifecycle handler "+anchor);
+  const end=source.indexOf("\n"+(anchor.startsWith("sidebar")?"  ":"")+"});",start);
+  assert(end>start && source.slice(start,end).includes("nowPlayingProbe.invalidate()"),
+    "Invalidate pending artwork in "+anchor);
+}
 
 async function run() {
   let url = "https://cdn.example.test/movie/index.m3u8";

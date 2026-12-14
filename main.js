@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.3.5 — stable, Now Playing preserved
+// IINA Plugin: Episode Info Plus v1.3.8-beta.2 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -71,7 +71,8 @@ function withTimeout(p, ms, label) {
 var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
-var OS_USER_AGENT = "EpisodeInfo v1.3.4";
+var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
+var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8-beta.2";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -162,7 +163,11 @@ var overlayBgOpacity   = 0.72;
 var overlayEnabled     = true; // set from the sidebar
 var overlayVerticalPos = 50;     // 0=top, 50=center, 100=bottom
 var pauseDelay         = 3;      // seconds before overlay shows on pause
-var overlayTheme       = "classic"; // classic | compact | poster | glass
+var overlayTheme       = "classic"; // classic | compact | poster | glass | cinematic
+var cineOptions = {synopsis:true, artwork:false, controls:true};
+var cineWatcher = null;
+var askEnabled = false, askVisible = false, askFor = null, askSequence = 0;
+var autoRequestSequence = 0;
 var overlayWidth       = null; // null: theme default, otherwise 40–100%
 var posterSide         = null; // null: theme default, otherwise left/right
 var glassStyle         = null; // null: Frosted, otherwise Colorful/Clear
@@ -191,6 +196,7 @@ function log(msg) {
 
 function showOverlay(d) {
   if (!overlayEnabled) return;
+  hideCandidatePrompt();
   var data = {
     showTitle:   d.showTitle  || "",
     epTitle:     d.epTitle    || "",
@@ -201,7 +207,10 @@ function showOverlay(d) {
     posterUrl:   d.posterUrl  || "",
     bgOpacity:   overlayBgOpacity,
     verticalPos: overlayVerticalPos,
-    theme:       overlayTheme
+    theme:       overlayTheme,
+    cineOptions: cineOptions,
+    progress: cinematicProgress(),
+    isMovie: !!d.isMovie
   };
   // Only sent once changed, so a default card is the same as before
   if (overlayWidth !== null) data.width = overlayWidth;
@@ -211,9 +220,10 @@ function showOverlay(d) {
   if (cardCast && x && x.cast && x.cast.length) data.cast = x.cast;
   if (cardNext && x && x.next) data.next = x.next;
   overlay.postMessage("showData", data);
-  overlay.show();
   cardVisible = true;
   overlayVisible = true;
+  updateCinematicWatcher();
+  syncOverlay();
   sidebar.postMessage("overlayShowing", { visible: true });
   log("Showing: " + d.epTitle);
 }
@@ -222,15 +232,81 @@ function hideOverlay() {
   if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
   cardVisible = false;
   overlayVisible = false;
+  stopCinematicWatcher();
+  hideCandidatePrompt();
   overlay.postMessage("hideCard", {});
   syncOverlay();
   sidebar.postMessage("overlayShowing", { visible: false });
 }
 
 // The info card and skip pill share the overlay; hide it only when neither is up
+var overlayClickState = null;
 function syncOverlay() {
-  if (cardVisible || skipVisible) overlay.show();
+  // One owner of hit-testing; do not repeatedly toggle the native view.
+  var clickable = !!(skipVisible || askVisible || (cardVisible && overlayTheme === "cinematic" && cineOptions.controls));
+  if (overlayClickState !== clickable) {
+    try { overlay.setClickable(clickable); overlayClickState = clickable; } catch(e) { log("setClickable failed: " + errStr(e)); }
+  }
+  if (cardVisible || skipVisible || askVisible) overlay.show();
   else overlay.hide();
+}
+
+// Phase 2: one shared hit-testing owner for the card, skip and candidate UI.
+// Cinematic is a presentation layer only; it never owns media identity.
+function cinematicProgress() {
+  var p=0,d=0;
+  try { p=Number(iina.mpv.getNumber("time-pos")); d=Number(iina.mpv.getNumber("duration")); } catch(e) {}
+  return {position:isFinite(p)&&p>=0?p:0,duration:isFinite(d)&&d>0?d:0};
+}
+function stopCinematicWatcher() {
+  if (!cineWatcher) return;
+  try { event.off("mpv.time-pos.changed",cineWatcher); } catch(e) {}
+  cineWatcher=null;
+}
+function updateCinematicWatcher() {
+  if (!cardVisible || overlayTheme!=="cinematic" || !cineOptions.controls) {stopCinematicWatcher();return;}
+  if (!cineWatcher) cineWatcher=event.on("mpv.time-pos.changed",function(){
+    if (cardVisible && overlayTheme==="cinematic" && core.status.paused)
+      overlay.postMessage("cineProgress",cinematicProgress());
+  });
+}
+function resumeCinematic() {
+  if (!cardVisible || overlayTheme!=="cinematic" || !cineOptions.controls || !core.status.paused) return;
+  try { core.resume(); } catch(e) { try { iina.mpv.set("pause",false); } catch(_) {} }
+}
+// Candidates are suggestions only, from existing Plus verified episode/runtime
+// checks. No new automatic acceptance rule, no tracker write, no raw URL in UI.
+function hideCandidatePrompt() {
+  if (!askVisible) return;
+  askVisible=false;
+  overlay.postMessage("hideAsk",{});
+  syncOverlay();
+}
+function clearCandidatePrompt() {
+  askFor=null;
+  hideCandidatePrompt();
+}
+function showCandidatePrompt() {
+  if (!askEnabled || !overlayEnabled || !core.status.paused || currentEpisode || !askFor ||
+      askFor.url!==currentVideoUrl || !askFor.infos.length) return;
+  var a=askFor;
+  askVisible=true;
+  overlay.postMessage("showAsk",{id:a.id,infos:a.infos.map(function(x){
+    return {showTitle:x.showTitle,epTitle:x.epTitle,code:x.code,airDate:x.airDate,posterUrl:x.posterUrl,isMovie:!!x.isMovie};
+  })});
+  syncOverlay();
+}
+function selectCandidate(d) {
+  var a=askFor;
+  if (!askEnabled || !overlayEnabled || !askVisible || !a || !d || d.id!==a.id || a.url!==currentVideoUrl || currentEpisode || !core.status.paused) return;
+  if (!Number.isInteger(d.index) || !a.infos[d.index]) return;
+  var info=a.infos[d.index];
+  ++autoRequestSequence;
+  ++alAioRetrySequence;
+  clearCandidatePrompt();
+  // Persist via the existing sidebar manual selection flow (including alias learning
+  // and native artwork), not a separate automatic cache or direct tracker path.
+  sidebar.postMessage("askPicked",{url:a.url,info:info});
 }
 
 // Skip intro / recap / credits: chapters first, then the databases. Never seeks on its own.
@@ -293,10 +369,10 @@ async function segmentsFromApis(imdbId, season, episode) {
   if (season)  qs += "&season=" + encodeURIComponent(season);
   if (episode) qs += "&episode=" + encodeURIComponent(episode);
 
-  async function grab(label, url, parse) {
+  async function grab(label, url, parse, headers) {
     try {
       var r = await withTimeout(
-        iina.http.get(url, { headers: { "Accept": "application/json" } }),
+        iina.http.get(url, { headers: headers || { "Accept": "application/json" } }),
         HTTP_TIMEOUT_MS, label
       );
       if (r.statusCode !== 200) return;
@@ -328,7 +404,7 @@ async function segmentsFromApis(imdbId, season, episode) {
                       { vagueStart: vagueStart, vagueEnd: vagueEnd });
         });
       });
-    }),
+    }, { "Accept": "application/json", "User-Agent": APP_USER_AGENT }),
     // SkipDB — 200 with null members when it has nothing.
     grab("SkipDB", "https://api.skipdb.tv/api/segments?" + qs, function(b) {
       var segs = b.segments || {};
@@ -344,19 +420,69 @@ async function segmentsFromApis(imdbId, season, episode) {
   return out;
 }
 
-// AniSkip uses MyAnimeList ids, so map the IMDB id through ARM first
-async function malIdFor(imdbTt, season) {
+// Adapted from Episode Info upstream v1.3.6 (MIT, Zain Imam).
+// Only explicitly mapped TMDB seasons are eligible. No array-position fallback,
+// no assumption that later seasons belong to this season, no out-of-range part.
+function animePositiveInt(value) {
+  var n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+function animeSeasonParts(rows, season) {
+  if (!Array.isArray(rows) || !animePositiveInt(season)) return [];
+  return rows.filter(function(row) {
+    return row && animePositiveInt(row["themoviedb-season"]) === Number(season);
+  });
+}
+function animePartDate(media) {
+  var d = media && media.startDate || {};
+  var y = animePositiveInt(d.year), m = animePositiveInt(d.month), day = animePositiveInt(d.day);
+  return y && m && m <= 12 && day && day <= 31 ? y * 10000 + m * 100 + day : 0;
+}
+function mapAnimeEpisode(parts, media, episode) {
+  var remaining = animePositiveInt(episode);
+  if (!remaining || !Array.isArray(parts) || !parts.length || parts.length > 50 || !Array.isArray(media)) return null;
+  var seen = {}, mapped = [];
+  for (var i = 0; i < parts.length; i++) {
+    var row = parts[i], id = animePositiveInt(row.anilist), mal = animePositiveInt(row.myanimelist);
+    if (!id || seen[id]) return null;
+    seen[id] = true;
+    var matches = media.filter(function(m) { return m && Number(m.id) === id; });
+    if (matches.length !== 1) return null;
+    var count = animePositiveInt(matches[0].episodes), date = animePartDate(matches[0]);
+    if (!count || (parts.length > 1 && !date)) return null;
+    mapped.push({ mal: mal, id: id, count: count, date: date });
+  }
+  mapped.sort(function(a,b) { return a.date - b.date; });
+  for (var j = 1; j < mapped.length; j++) if (mapped[j].date === mapped[j-1].date) return null;
+  for (var k = 0; k < mapped.length; k++) {
+    var part = mapped[k];
+    if (remaining <= part.count) return part.mal ? {mal:String(part.mal), anilist:String(part.id), episode:remaining} : null;
+    remaining -= part.count;
+  }
+  return null;
+}
+async function animeEntryFor(imdbTt, season, episode) {
+  if (!animePositiveInt(season) || !animePositiveInt(episode)) return null;
   try {
-    var r = await withTimeout(
-      iina.http.get("https://arm.haglund.dev/api/v2/imdb", {
-        params: { id: imdbTt, include: "myanimelist" },
-        headers: { "Accept": "application/json" }
-      }), HTTP_TIMEOUT_MS, "ARM lookup");
+    var r = await withTimeout(iina.http.get("https://arm.haglund.dev/api/v2/imdb", {
+      params: { id: imdbTt, include: "myanimelist,anilist,themoviedb-season" },
+      headers: { "Accept": "application/json" }
+    }), HTTP_TIMEOUT_MS, "ARM lookup");
     if (r.statusCode !== 200) return null;
-    var arr = r.data || JSON.parse(r.text || "[]");
-    if (!Array.isArray(arr) || !arr.length) return null;      // not anime
-    var e = arr[(Number(season) || 1) - 1] || arr[0];
-    return e && e.myanimelist ? String(e.myanimelist) : null;
+    var rows = r.data || JSON.parse(r.text || "[]");
+    var parts = animeSeasonParts(rows, season);
+    if (!parts.length || parts.length > 50 || parts.some(function(p) { return !animePositiveInt(p.anilist); })) return null;
+    var ids = parts.map(function(p) { return Number(p.anilist); });
+    if (new Set(ids).size !== ids.length) return null;
+    var a = await withTimeout(iina.http.post("https://graphql.anilist.co", {
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      data: { query: "query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id episodes startDate{year month day}}}}",
+        variables: { ids: ids } }
+    }), HTTP_TIMEOUT_MS, "AniList parts");
+    if (a.statusCode !== 200) return null;
+    var body = a.data || JSON.parse(a.text || "{}");
+    if (!body || body.errors && body.errors.length) return null;
+    return mapAnimeEpisode(parts, body.data && body.data.Page && body.data.Page.media, episode);
   } catch(e) { return null; }
 }
 
@@ -461,11 +587,15 @@ function mergeSegments(list) {
   }).filter(validSegment);
 }
 
+var segmentRequestSequence = 0;
 async function resolveSegments(info, forceRefresh) {
+  var request = ++segmentRequestSequence;
+  function stillCurrent() { return request === segmentRequestSequence && skipEnabled && currentEpisode === info; }
   segments = [];
-  activeSegment = null;
   hideSkip();
-  if (!skipEnabled || !info) return;
+  activeSegment = null;
+  stopTimeWatcher();
+  if (!stillCurrent() || !info) return;
 
   var local = segmentsFromChapters();
   if (local.length) {
@@ -482,6 +612,7 @@ async function resolveSegments(info, forceRefresh) {
   var imdb = showLevelId();
   if (!imdb && tmdbKey && info.tmdbId) {
     await resolveImdbIds(info, tmdbKey);
+    if (!stillCurrent()) return;
     imdb = showLevelId();
   }
   if (!imdb) { reportSkip(info, []); return; }
@@ -495,10 +626,15 @@ async function resolveSegments(info, forceRefresh) {
   }
 
   // Anime first: AniSkip is more precise for openings and endings
-  var mal = await malIdFor(imdb, info.season);
-  var anime = mal ? await segmentsFromAniSkip(mal, info.episode) : [];
-
-  var remote = await segmentsFromApis(imdb, info.season, info.episode);
+  var results = await Promise.all([
+    (async function() {
+      var entry = info.isMovie ? null : await animeEntryFor(imdb, info.season, info.episode);
+      return stillCurrent() && entry ? await segmentsFromAniSkip(entry.mal, entry.episode) : [];
+    })(),
+    segmentsFromApis(imdb, info.season, info.episode)
+  ]);
+  if (!stillCurrent()) return;
+  var anime = results[0], remote = results[1];
   var merged = mergeSegments(remote);
 
   // AniSkip wins per kind; the rest falls back to the TV databases
@@ -547,8 +683,7 @@ function showSkip(seg) {
   skipVisible = true;
   overlay.postMessage("showSkip", { label: SEGMENT_LABELS[seg.kind] || "Skip" });
   syncOverlay();
-  // Clickable only while the pill is up, so click-to-pause still works
-  try { overlay.setClickable(true); } catch(e) { log("setClickable(true) failed: " + errStr(e)); }
+  // syncOverlay owns hit-testing.
 }
 
 // Reachable from the overlay button, the Plugins menu and Alt+S.
@@ -590,7 +725,6 @@ function hideSkip() {
   activeSegment = null;
   skipVisible = false;
   overlay.postMessage("hideSkip", {});
-  try { overlay.setClickable(false); } catch(e) { log("setClickable(false) failed: " + errStr(e)); }
   syncOverlay();
 }
 
@@ -1180,7 +1314,18 @@ function alRuntimeDisambiguate(fits, seconds, episodeCount, exhaustive) {
   return close.length === 1 ? close[0] : null;
 }
 
-function alNotSure(reason, query) { return { info: null, reason: reason, query: query || "" }; }
+function candidateInfos(fits) {
+  var seen={}, result=[];
+  (Array.isArray(fits)?fits:[]).forEach(function(f){
+    var x=f&&f.info;
+    if (!x || x.metadataPending || !/^\d+$/.test(String(x.tmdbId||""))) return;
+    if (!x.isMovie && !(Number.isInteger(x.season)&&x.season>0&&Number.isInteger(x.episode)&&x.episode>0)) return;
+    var key=[!!x.isMovie,x.tmdbId,x.season,x.episode].join(":");
+    if (!seen[key] && result.length<3) {seen[key]=true;result.push(x);}
+  });
+  return result;
+}
+function alNotSure(reason, query, fits) { return { info: null, reason: reason, query: query || "", candidates: fits ? candidateInfos(fits) : [] }; }
 
 function alTvInfo(d, sd, ep, season) {
   var info = { isStream: false, showTitle: d.name, epTitle: ep.name || ("Episode " + ep.n),
@@ -1339,11 +1484,11 @@ async function alMatchTv(p, seconds, opts) {
       if (airYears.length > 1 && airYears.some(function(y) { return y !== airYears[0]; })) {
         var runtimeMatch = alRuntimeDisambiguate(fits, seconds, p.episodes, runtimeEvidenceComplete);
         if (runtimeMatch) return { info: runtimeMatch.info, query: p.title };
-        return alNotSure("several shows called “" + p.title + "” fit in different years", p.title);
+        return alNotSure("several shows called “" + p.title + "” fit in different years", p.title, fits);
       }
     }
     var top = alDominant(fits);
-    return top ? { info: top.info, query: p.title } : alNotSure("several shows called “" + p.title + "” fit", p.title);
+    return top ? { info: top.info, query: p.title } : alNotSure("several shows called “" + p.title + "” fit", p.title, fits);
   }
   return alNotSure(unresolved || why || "no matching episode", p.title);
 }
@@ -1371,7 +1516,7 @@ async function alMatchMovie(p, seconds) {
   if (fits.length === 1) return { info: fits[0].info, query: p.title };
   if (fits.length > 1) {
     var top = alDominant(fits);
-    return top ? { info: top.info, query: p.title } : alNotSure("several films called “" + p.title + "” fit", p.title);
+    return top ? { info: top.info, query: p.title } : alNotSure("several films called “" + p.title + "” fit", p.title, fits);
   }
   return alNotSure(why || "no matching film", p.title);
 }
@@ -1679,6 +1824,10 @@ async function alTvmazeFallback(fast,hints,seconds){
 async function autoLookup(d) {
   var forUrl=currentVideoUrl;
   if(!d||!d.url||d.url!==forUrl)return;
+  var request=++autoRequestSequence;
+  function validRequest(){return request===autoRequestSequence&&currentVideoUrl===forUrl;}
+  clearCandidatePrompt();
+  var suggestions=[];
   var fast=null,reply={url:forUrl,info:null,query:"",reason:""};
   // Identity first. TMDB is an enhancement, not a single point of failure.
   try {
@@ -1693,6 +1842,7 @@ async function autoLookup(d) {
       return;
     }
     var readings=await alReadings(hints,alSplitLink(hints.path||hints.url||""));
+    if(!validRequest())return;
     // Provider URL route and readable filename must not disagree on episode position.
     var conflictingPosition=readings.some(function(rd){var p=rd&&rd.p;
       return p&&p.episode!=null&&p.season!=null&&
@@ -1706,16 +1856,18 @@ async function autoLookup(d) {
     // An exact authenticated URL digest supersedes a display-title guess.
     // Keep explicit route/S-E conflict gates above.
     if(alAioIdentityContext(hints))fast=null;
-    if(fast&&currentVideoUrl===forUrl){
+    if(fast&&validRequest()){
       fast.info.auto={from:fast.from};
       sidebar.postMessage("autoLookupResult",{url:forUrl,info:fast.info,query:fast.query,phase:"provisional"});
     }
   }catch(e){log("Episode Info Plus offline identity: "+errStr(e));}
-  if(currentVideoUrl!==forUrl)return;
+  if(!validRequest())return;
   // TMDB first; a failed request is NOT proof this episode does not exist.
   var tmdbFailureKind="not-matched";
   try {
     var out=await alLookup(alHints(),alSeconds);
+    if(!validRequest())return;
+    suggestions=out.candidates||[];
     reply.info=out.info||null;reply.query=out.query||"";reply.reason=out.reason||"";
     reply.diagnostics=out.diagnostics||null;
     if (reply.diagnostics) iina.console.log("[EpInfo] Automatic Lookup: "+JSON.stringify(reply.diagnostics));
@@ -1746,6 +1898,7 @@ async function autoLookup(d) {
   // Use a distinct source if TMDB cannot confirm the episode.
   // Accept a strict IINA AIOStreams player label only as a hint; an
   // independent TVmaze title/S-E/runtime check must still verify the result.
+  if(!validRequest())return;
   var sidecarFallback=alAioIdentityContext(alHints());
   // A demonstrable TMDb ID/year/episode contradiction cannot be overridden
   // by a title-only TVmaze search. Only missing/unavailable TMDb can fall back.
@@ -1782,10 +1935,14 @@ async function autoLookup(d) {
     }
   }
   alCacheFlush();
-  if(currentVideoUrl!==forUrl)return;
+  if(!validRequest())return;
   if(fast&&!reply.info){
     sidebar.postMessage("autoEnrichmentFailed",{url:forUrl,reason:reply.reason||"No confirmed metadata",failureKind:tmdbFailureKind});
     return;
+  }
+  if(!reply.info && !fast && !sidecarFallback && ids && !ids.imdb && !currentEpisode && suggestions.length && tmdbFailureKind==="not-matched") {
+    askFor={id:++askSequence,url:forUrl,infos:suggestions,query:reply.query};
+    showCandidatePrompt();
   }
   sidebar.postMessage("autoLookupResult",reply);
 }
@@ -1866,8 +2023,13 @@ function registerSidebarHandlers() {
 
   sidebar.onMessage("episodeSelected", function(info) {
     log("episodeSelected: " + (info ? info.epTitle : "null"));
+    clearCandidatePrompt();
     currentEpisode = info;
     resolveSegments(info);
+    if (info && core.status.paused && overlayEnabled) {
+      if(pauseTimer){clearTimeout(pauseTimer);pauseTimer=null;}
+      pauseTimer=setTimeout(function(){pauseTimer=null;if(currentEpisode===info&&core.status.paused)showOverlay(info);},pauseDelay*1000);
+    }
     // Reuse verified EP+ poster; never infer identity from the HLS URL or start
     // another media session. Keep playback/seek and Trakt+ fully IINA-native.
     if (info && info.metadataPending !== true && info.posterUrl && info.tmdbId) {
@@ -1882,17 +2044,24 @@ function registerSidebarHandlers() {
   // Only explicit sidebar selections may teach an origin-bound mapping.
   // Restores and Automatic Lookup emit "episodeSelected", never this event.
   sidebar.onMessage("episodeUserSelected", function(info) {
+    ++autoRequestSequence;
+    ++alAioRetrySequence;
+    clearCandidatePrompt();
     if (info && !info.isMovie) alLearnUserTitleAlias(info).catch(function(e) {
       log("EP+ verified alias learning skipped: " + errStr(e));
     });
   });
 
   sidebar.onMessage("clearEpisode", function() {
+    clearCandidatePrompt();
+    ++autoRequestSequence;
     nowPlayingProbe.invalidate();
     cardExtras={key:"",cast:null,next:null};
     currentEpisode = null;
+    ++segmentRequestSequence;
     segments = [];
     hideSkip();
+    stopTimeWatcher();
     hideOverlay();
   });
 
@@ -1933,10 +2102,18 @@ function registerSidebarHandlers() {
 
   // Overlay theme: classic | compact | poster
   sidebar.onMessage("setOverlayTheme", function(d) {
-    overlayTheme = d && d.value ? String(d.value) : "classic";
-    overlay.postMessage("setTheme", { value: overlayTheme });
+    var theme=d&&d.value;
+    overlayTheme=["classic","compact","poster","glass","cinematic"].indexOf(theme)>=0?theme:"classic";
+    if (cardVisible && currentEpisode) showOverlay(currentEpisode);
+    else {stopCinematicWatcher();syncOverlay();overlay.postMessage("setTheme",{value:overlayTheme});}
   });
 
+  sidebar.onMessage("setCineOptions",function(d){
+    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false};
+    if(cardVisible&&currentEpisode&&overlayTheme==="cinematic")showOverlay(currentEpisode);
+  });
+  sidebar.onMessage("setAskEnabled",function(d){askEnabled=!!(d&&d.on);if(!askEnabled)clearCandidatePrompt();else showCandidatePrompt();});
+  sidebar.onMessage("cancelCandidateLookup",function(){++autoRequestSequence;clearCandidatePrompt();});
   // The sidebar sends these only once changed
   sidebar.onMessage("setOverlayWidth", function(d) {
     var w = d && d.value != null ? parseFloat(d.value) : NaN;
@@ -2001,6 +2178,7 @@ function registerSidebarHandlers() {
   sidebar.onMessage("setSkipEnabled", function(d) {
     skipEnabled = !!(d && d.enabled);
     if (!skipEnabled) {
+      ++segmentRequestSequence;
       segments = [];
       hideSkip();
       stopTimeWatcher();
@@ -2635,6 +2813,10 @@ function registerOverlayHandlers() {
   overlayHandlersRegistered = true;
   overlay.onMessage("closeOverlay", function() { hideOverlay(); });
   overlay.onMessage("skipSegment", function() { skipNow("button"); });
+  overlay.onMessage("cineResume",resumeCinematic);
+  overlay.onMessage("askPick",selectCandidate);
+  overlay.onMessage("askDismiss",function(d){if(askVisible&&askFor&&d&&d.id===askFor.id&&askFor.url===currentVideoUrl)clearCandidatePrompt();});
+  overlay.onMessage("askSearch",function(d){if(askVisible&&askFor&&d&&d.id===askFor.id&&askFor.url===currentVideoUrl&&core.status.paused){var a=askFor;clearCandidatePrompt();sidebar.postMessage("askSearch",{url:a.url,query:a.query});try{iina.sidebar.show();}catch(e){}}});
 }
 
 // A trigger that does not involve the overlay web view at all.
@@ -2649,15 +2831,20 @@ try {
 // Events
 event.on("iina.window-loaded", function() {
   overlay.loadFile("overlay.html");
+  overlayClickState = null;
+  syncOverlay();
   // Handlers registered right after loadFile don't survive the page load
   setTimeout(registerOverlayHandlers, 500);
   setupSidebar();
 });
 
 event.on("iina.file-loaded", function() {
+  ++autoRequestSequence;
+  clearCandidatePrompt();
   nowPlayingProbe.invalidate();
   setupSidebar();
   currentEpisode = null;
+  ++segmentRequestSequence;
   segments = [];
   hideSkip();
   stopTimeWatcher();
@@ -2691,9 +2878,24 @@ event.on("mpv.pause.changed", function() {
         if (core.status.paused && currentEpisode) showOverlay(currentEpisode);
       }, pauseDelay * 1000);
     } else {
+      showCandidatePrompt();
       log("Paused — no episode selected");
     }
   } else {
     hideOverlay();
   }
+});
+
+// Close the native overlay and invalidate outstanding work before the window dies.
+event.on("iina.window-will-close", function() {
+  ++autoRequestSequence;
+  clearCandidatePrompt();
+  ++segmentRequestSequence;
+  ++alAioRetrySequence;
+  currentEpisode = null;
+  segments = [];
+  nowPlayingProbe.invalidate();
+  hideSkip();
+  stopTimeWatcher();
+  hideOverlay();
 });
