@@ -49,6 +49,7 @@ jobs:
           node tests/cinematic-cast.test.js
           node tests/shared-verified-identity.test.js
           node tests/assisted-identity-ux.test.js
+          node tests/playback-intelligence.test.js
       - name: Permanent capability and native Now Playing regression gates
         run: |
           node tests/release-capabilities.test.js
