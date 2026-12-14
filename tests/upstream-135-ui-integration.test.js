@@ -21,7 +21,7 @@ for(const [filename,html] of [["sidebar.html",sidebar],["overlay.html",overlayHt
  assert(script&&script[1],"Missing webview script in "+filename);
  new vm.Script(script[1],{filename});
 }
-const overlayCode=segment(main,"function showOverlay(d) {","function hideOverlay()");
+const overlayCode=segment(main,"function showOverlay(d) {","// Skip intro / recap / credits");
 const extrasCode=segment(main,"// Cast and Up next for the card, fetched only when switched on","// Sidebar handlers");
 const sent=[],counter={tmdb:0,season:0,cache:0};
 const active={tmdbId:"100",isMovie:false,showTitle:"Example",epTitle:"Episode 7",
@@ -32,7 +32,9 @@ const ctx=vm.createContext({
  overlayWidth:null,posterSide:null,glassStyle:null,
  cardCast:false,cardNext:false,cardExtras:{key:"",cast:null,next:null},
  cardVisible:false,overlayVisible:false,currentEpisode:active,tmdbKey:"dummy-key",
- overlay:{postMessage:(type,data)=>sent.push({type,data}),show:()=>sent.push({type:"show"})},
+ cineOptions:{controls:true},cineWatcher:null,askVisible:false,skipVisible:false,
+ iina:{mpv:{getNumber:()=>0}},
+ overlay:{postMessage:(type,data)=>sent.push({type,data}),show:()=>sent.push({type:"show"}),hide:()=>{},setClickable:()=>{}},
  sidebar:{postMessage:()=>{}},log:()=>{},
  alPad2:x=>String(x).padStart(2,"0"),alCacheFlush:()=>{counter.cache++},
  alTmdb:async(_path,_params,_ttl,trim)=>{
