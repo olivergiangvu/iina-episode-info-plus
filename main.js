@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.4.0-rc.1 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.4.1-beta.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -9,6 +9,8 @@ const episodePlusNP = require("./epplus-now-playing.js");
 const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
 const peerIdentity = require("./shared-verified-identity.js");
+const pipCompact = require("./pip-compact.js").create(iina.mpv);
+var pipActive=false,pipLive=false;
 var peerGeneration=0;
 peerIdentity.suspend();
 function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"episode");}
@@ -76,7 +78,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.4.0-rc.1";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.4.1-beta.1";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -168,7 +170,7 @@ var overlayEnabled     = true; // set from the sidebar
 var overlayVerticalPos = 50;     // 0=top, 50=center, 100=bottom
 var pauseDelay         = 3;      // seconds before overlay shows on pause
 var overlayTheme       = "classic"; // classic | compact | poster | glass | cinematic
-var cineOptions = {synopsis:true, artwork:false, controls:true, safeArea:true,tracker:true};
+var cineOptions = {synopsis:true, artwork:false, controls:true, safeArea:true,tracker:true,pip:false};
 var cineWatcher = null;
 var askEnabled = false, askVisible = false, askFor = null, askSequence = 0;
 var autoRequestSequence = 0;
@@ -230,10 +232,12 @@ function showOverlay(d) {
   updateCinematicWatcher();
   syncOverlay();
   sidebar.postMessage("overlayShowing", { visible: true });
+  refreshPipCompact();
   log("Showing: " + d.epTitle);
 }
 
 function hideOverlay() {
+  pipCompact.clear();
   if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
   cardVisible = false;
   overlayVisible = false;
@@ -2076,6 +2080,12 @@ var trackerStatusSignature="";
 function currentTrackerStatus(){
   return peerIdentity.readStatus(iina.mpv,localPeerIdentity());
 }
+// Reuse the existing local discovery tick, no provider polling or new timers.
+function refreshPipCompact(){
+  if(!pipLive)return;
+  if(!pipActive||!cineOptions.pip||!overlayEnabled||!cardVisible||!currentEpisode||!core.status.paused){pipCompact.clear();return;}
+  pipCompact.render(currentEpisode,cineOptions.tracker!==false?currentTrackerStatus():null,cinematicProgress());
+}
 function refreshTrackerStatus(force){
   var inspection=peerIdentity.inspectStatus(iina.mpv,localPeerIdentity()),status=inspection.status,sig=JSON.stringify([status,inspection.reason,alTmdbMetrics]);
   if(force||sig!==trackerStatusSignature){
@@ -2086,6 +2096,7 @@ function refreshTrackerStatus(force){
 }
 function refreshPeerPreview(force){
   refreshTrackerStatus(force);
+  refreshPipCompact();
   var p=peerIdentity.preview(iina.mpv,"trakt",localPeerIdentity());
   if(peerFeedbackKey!==p.key){peerFeedback="";peerFeedbackKey=p.key;}
   p.busy=peerBusy;p.message=peerFeedback;
@@ -2230,8 +2241,9 @@ function registerSidebarHandlers() {
   });
 
   sidebar.onMessage("setCineOptions",function(d){
-    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false,safeArea:!d||d.safeArea!==false,tracker:!d||d.tracker!==false};
+    cineOptions={synopsis:!d||d.synopsis!==false,artwork:!!(d&&d.artwork),controls:!d||d.controls!==false,safeArea:!d||d.safeArea!==false,tracker:!d||d.tracker!==false,pip:!!(d&&d.pip)};
     if(cardVisible&&currentEpisode&&overlayTheme==="cinematic")showOverlay(currentEpisode);
+    refreshPipCompact();
   });
   sidebar.onMessage("setAskEnabled",function(d){askEnabled=!!(d&&d.on);if(!askEnabled)clearCandidatePrompt();else showCandidatePrompt();});
   sidebar.onMessage("cancelCandidateLookup",function(){++autoRequestSequence;clearCandidatePrompt();});
@@ -2963,6 +2975,7 @@ event.on("iina.window-loaded", function() {
 });
 
 event.on("iina.file-loaded", function() {
+  pipLive=true;pipCompact.start();
   peerIdentity.resume();
   invalidatePeer();
   ++autoRequestSequence;
@@ -3013,12 +3026,16 @@ event.on("mpv.pause.changed", function() {
   }
 });
 
-event.on("mpv.end-file",function(){peerIdentity.suspend();invalidatePeer();stopPeerDiscovery();});
+event.on("iina.pip.changed",function(on){pipActive=on===true;refreshPipCompact();});
+function suspendPipCompact(){pipLive=false;pipCompact.suspend();}
+event.on("iina.file-started",suspendPipCompact);
+event.on("mpv.end-file",function(){suspendPipCompact();peerIdentity.suspend();invalidatePeer();stopPeerDiscovery();});
 // Shutdown can arrive after IINA has already destroyed its native mpv handle.
-event.on("mpv.shutdown",function(){peerIdentity.suspend();++peerGeneration;stopPeerDiscovery();});
+event.on("mpv.shutdown",function(){suspendPipCompact();peerIdentity.suspend();++peerGeneration;stopPeerDiscovery();});
 
 // Close the native overlay and invalidate outstanding work before the window dies.
 event.on("iina.window-will-close", function() {
+  suspendPipCompact();
   peerIdentity.suspend();
   stopPeerDiscovery();
   invalidatePeer();
