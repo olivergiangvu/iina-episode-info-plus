@@ -166,7 +166,7 @@ var pauseDelay         = 3;      // seconds before overlay shows on pause
 var overlayTheme       = "classic"; // classic | compact | poster | glass | cinematic
 var cineOptions = {synopsis:true, artwork:false, controls:true};
 var cineWatcher = null;
-var askEnabled = true, askVisible = false, askFor = null, askSequence = 0;
+var askEnabled = false, askVisible = false, askFor = null, askSequence = 0;
 var autoRequestSequence = 0;
 var overlayWidth       = null; // null: theme default, otherwise 40–100%
 var posterSide         = null; // null: theme default, otherwise left/right
@@ -309,7 +309,7 @@ function showCandidatePrompt() {
 }
 function selectCandidate(d) {
   var a=askFor;
-  if (!askVisible || !a || !d || d.id!==a.id || a.url!==currentVideoUrl || currentEpisode || !core.status.paused) return;
+  if (!askEnabled || !overlayEnabled || !askVisible || !a || !d || d.id!==a.id || a.url!==currentVideoUrl || currentEpisode || !core.status.paused) return;
   if (!Number.isInteger(d.index) || !a.infos[d.index]) return;
   var info=a.infos[d.index];
   ++autoRequestSequence;
@@ -1940,7 +1940,7 @@ async function autoLookup(d) {
     sidebar.postMessage("autoEnrichmentFailed",{url:forUrl,reason:reply.reason||"No confirmed metadata",failureKind:tmdbFailureKind});
     return;
   }
-  if(!reply.info && !fast && !sidecarFallback && !ids.imdb && !currentEpisode && suggestions.length && tmdbFailureKind==="not-matched") {
+  if(!reply.info && !fast && !sidecarFallback && ids && !ids.imdb && !currentEpisode && suggestions.length && tmdbFailureKind==="not-matched") {
     askFor={id:++askSequence,url:forUrl,infos:suggestions,query:reply.query};
     showCandidatePrompt();
   }
@@ -2026,7 +2026,10 @@ function registerSidebarHandlers() {
     clearCandidatePrompt();
     currentEpisode = info;
     resolveSegments(info);
-    if (info && core.status.paused && overlayEnabled) showOverlay(info);
+    if (info && core.status.paused && overlayEnabled) {
+      if(pauseTimer){clearTimeout(pauseTimer);pauseTimer=null;}
+      pauseTimer=setTimeout(function(){pauseTimer=null;if(currentEpisode===info&&core.status.paused)showOverlay(info);},pauseDelay*1000);
+    }
     // Reuse verified EP+ poster; never infer identity from the HLS URL or start
     // another media session. Keep playback/seek and Trakt+ fully IINA-native.
     if (info && info.metadataPending !== true && info.posterUrl && info.tmdbId) {
@@ -2812,8 +2815,8 @@ function registerOverlayHandlers() {
   overlay.onMessage("skipSegment", function() { skipNow("button"); });
   overlay.onMessage("cineResume",resumeCinematic);
   overlay.onMessage("askPick",selectCandidate);
-  overlay.onMessage("askDismiss",function(d){if(askFor&&d&&d.id===askFor.id)clearCandidatePrompt();});
-  overlay.onMessage("askSearch",function(d){if(askFor&&d&&d.id===askFor.id){var a=askFor;clearCandidatePrompt();sidebar.postMessage("askSearch",{url:a.url,query:a.query});try{iina.sidebar.show();}catch(e){}}});
+  overlay.onMessage("askDismiss",function(d){if(askVisible&&askFor&&d&&d.id===askFor.id&&askFor.url===currentVideoUrl)clearCandidatePrompt();});
+  overlay.onMessage("askSearch",function(d){if(askVisible&&askFor&&d&&d.id===askFor.id&&askFor.url===currentVideoUrl&&core.status.paused){var a=askFor;clearCandidatePrompt();sidebar.postMessage("askSearch",{url:a.url,query:a.query});try{iina.sidebar.show();}catch(e){}}});
 }
 
 // A trigger that does not involve the overlay web view at all.
