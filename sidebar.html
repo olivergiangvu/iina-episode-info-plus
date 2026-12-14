@@ -808,6 +808,8 @@
     <label style="display:block;margin-top:5px"><input id="cine-tracker" type="checkbox" onchange="saveCineOptions()"> Show Trakt+ status</label>
     <div class="op-note">Full-frame gradient; Up Next is hidden until requested.</div>
   </div>
+  <label style="display:block;margin:8px 0;font-size:12px"><input id="cine-pip" type="checkbox" onchange="saveCineOptions()"> PiP Compact Overlay (experimental)</label>
+  <div class="op-note">Show episode and resume status when paused in PiP. Subtitles stay unchanged.</div>
   <div class="op-row" id="glass-row" style="margin-top:7px;display:none">
     <div class="sl" style="margin:0;flex:0 0 62px;white-space:nowrap">Style</div>
     <div id="glass-pills" style="display:flex;gap:4px;flex:1">
@@ -1799,16 +1801,16 @@ function sendCardSettings() {
   paintCardSwitches();
 })();
 
-function cineSettings(){return {synopsis:cardFlag("epinfo_cine_synopsis",true),artwork:cardFlag("epinfo_cine_artwork",false),controls:cardFlag("epinfo_cine_controls",true),safeArea:cardFlag("epinfo_cine_safeArea",true),tracker:cardFlag("epinfo_cine_tracker",true)};}
+function cineSettings(){return {synopsis:cardFlag("epinfo_cine_synopsis",true),artwork:cardFlag("epinfo_cine_artwork",false),controls:cardFlag("epinfo_cine_controls",true),safeArea:cardFlag("epinfo_cine_safeArea",true),tracker:cardFlag("epinfo_cine_tracker",true),pip:cardFlag("epinfo_cine_pip",false)};}
 function paintCineOptions(t){
   var cine=t==="cinematic",o=cineSettings();
   document.getElementById("cine-options").style.display=cine?"block":"none";
   document.getElementById("position-row").style.display=cine?"none":"";
   document.getElementById("width-row").style.display=cine?"none":"";
-  ["synopsis","artwork","controls","safeArea","tracker"].forEach(function(k){document.getElementById("cine-"+k).checked=o[k];});
+  ["synopsis","artwork","controls","safeArea","tracker","pip"].forEach(function(k){document.getElementById("cine-"+k).checked=o[k];});
 }
 function sendCineSettings(){iina.postMessage("setCineOptions",cineSettings());}
-function saveCineOptions(){["synopsis","artwork","controls","safeArea","tracker"].forEach(function(k){localStorage.setItem("epinfo_cine_"+k,String(document.getElementById("cine-"+k).checked));});sendCineSettings();}
+function saveCineOptions(){["synopsis","artwork","controls","safeArea","tracker","pip"].forEach(function(k){localStorage.setItem("epinfo_cine_"+k,String(document.getElementById("cine-"+k).checked));});sendCineSettings();}
 function doSetTheme(t) {
   try { localStorage.setItem("epinfo_overlay_theme", t); } catch(e) {}
   paintThemePills(t);
