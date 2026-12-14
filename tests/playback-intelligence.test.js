@@ -98,3 +98,11 @@ console.log("PASS: bounded receiver diagnostics preserve identity and teardown s
  p.clearStatus(node);assert.equal(p.inspectStatus(node,id,t+1).reason,"no-peer-record");
  p.clear(node,"episode");assert.equal(p.read(node,"episode",t+1),null);
  console.log("PASS: real mpv NODE serialized string transport, readback, Unicode, expiry, conflict and clear");
+
+assert(sidebar.includes('epinfo_cine_tracker'));
+assert(sidebar.includes('id="tracker-transport"'));
+assert(main.includes('trackerStatus: cineOptions.tracker!==false?currentTrackerStatus():null'));
+assert(main.includes('status:cineOptions.tracker!==false?status:null'));
+assert(overlay.includes('ready:"Resume verified"'));
+assert(!sidebar.includes('+(d.reason?" ["+d.reason+"]":"")'));
+console.log("PASS: RC display toggle guards initial and live status; transport details remain available");
