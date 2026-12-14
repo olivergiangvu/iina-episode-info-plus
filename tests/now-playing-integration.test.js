@@ -92,11 +92,15 @@ async function run() {
   assert(add, "must call mpv video-add");
   assert.equal(add[2][1], "auto+attached-picture", "artwork must NOT replace active video");
   assert.equal(add[2][0], lastFile);
+  assert.equal(p.getCachedPoster(info),lastFile);
+  assert.equal(p.getCachedPoster({...info,posterUrl:"https://image.tmdb.org/t/p/w500/other.jpg"}),null);
+  assert.equal(p.getCachedPoster({...info,metadataPending:true}),null);
   assert.equal(videoId, "1");
   assert.equal(await p.tryCurrent(info), false, "same-file duplicate must be ignored");
 
   // No unverified identity, absent poster, or disallowed host may attach artwork.
   p.invalidate();
+  assert.equal(p.getCachedPoster(info),null);
   const prior = calls.length;
   assert.equal(await p.tryCurrent({ ...info, metadataPending: true }), false);
   assert.equal(await p.tryCurrent({ ...info, posterUrl: "https://other.invalid/x.jpg" }), false);

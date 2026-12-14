@@ -4,7 +4,7 @@
 // The file-local title is automatically restored by mpv at end of playback.
 function createNowPlayingProbe(deps) {
   var iina = deps.iina, core = deps.core, utils = deps.utils, log = deps.log;
-  var generation = 0, testedUrl = null, pendingUrl = null;
+  var generation = 0, testedUrl = null, pendingUrl = null, cachedArtwork = null;
   function safeUrl() {
     try { return String(core.status.url || ""); } catch (_) { return ""; }
   }
@@ -12,6 +12,7 @@ function createNowPlayingProbe(deps) {
     generation += 1;
     testedUrl = null;
     pendingUrl = null;
+    cachedArtwork = null;
   }
   function titleFor(info) {
     if (info.isMovie) {
@@ -70,6 +71,7 @@ function createNowPlayingProbe(deps) {
       // "auto" must not replace the actively selected video stream.
       iina.mpv.command("video-add", [absolutePath, "auto+attached-picture", "EP+ Now Playing poster"]);
       testedUrl = playbackUrl;
+      cachedArtwork = { playbackUrl: playbackUrl, posterUrl: info.posterUrl, path: absolutePath };
       log("Now Playing POC: requested albumart track and title update. Check Control Center.");
       setTimeout(function () {
         if (ticket !== generation || safeUrl() !== playbackUrl) return;
@@ -94,7 +96,12 @@ function createNowPlayingProbe(deps) {
       return false;
     }
   }
-  return { tryCurrent: tryCurrent, invalidate: invalidate, titleFor: titleFor,
+  function getCachedPoster(info) {
+    return info && !info.metadataPending && info.tmdbId && cachedArtwork &&
+      cachedArtwork.playbackUrl === safeUrl() && cachedArtwork.posterUrl === info.posterUrl
+      ? cachedArtwork.path : null;
+  }
+  return { tryCurrent: tryCurrent, invalidate: invalidate, getCachedPoster: getCachedPoster, titleFor: titleFor,
     allowedArtwork: allowedArtwork };
 }
 module.exports = { createNowPlayingProbe: createNowPlayingProbe };

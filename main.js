@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.4.1-beta.1 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.5.0-beta.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -9,7 +9,11 @@ const episodePlusNP = require("./epplus-now-playing.js");
 const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
 const peerIdentity = require("./shared-verified-identity.js");
-const pipCompact = require("./pip-compact.js").create(iina.mpv);
+const pipCompact = require("./pip-compact.js").create(iina.mpv, {
+  utils: utils, file: file,
+  getPoster: function(info) { return nowPlayingProbe && nowPlayingProbe.getCachedPoster(info); },
+  log: function(msg) { iina.console.log("[EpInfo] PiP bitmap: " + msg); }
+});
 var pipActive=false,pipLive=false;
 var peerGeneration=0;
 peerIdentity.suspend();

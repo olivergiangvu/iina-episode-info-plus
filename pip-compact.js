@@ -1,5 +1,5 @@
 "use strict";
-// Native mpv ASS overlay, separate from subtitle tracks and HTML. No file I/O.
+// Native mpv ASS overlay, with optional beta bitmap transport. No subtitle or VO changes.
 // Only call mpv while a loaded player is active. Teardown merely suspends.
 const ID="140141";
 function plain(v,max){
@@ -33,14 +33,16 @@ function build(d,status,progress,width){
   if(valid){rect(x+20,top+6,w-40,5,"777777","00");if(ratio>0)rect(x+20,top+6,Math.max(1,Math.round((w-40)*ratio)),5,"FFFFFF","00");text(x+20,top+15,27,"EEEEEE",clock(position)+" / "+clock(duration),false);}
   return lines.join("\n");
 }
-function create(mpv){
+function create(mpv,deps){
+  const bitmap=deps?require("./pip-bitmap.js").create(mpv,deps):null;
   let active=false,dirty=false,last="",supported=null;
-  function suspend(){active=false;last="";supported=null;}
+  function suspend(){active=false;last="";supported=null;if(bitmap)bitmap.suspend();}
   function clear(){
+    if(bitmap)bitmap.clear();
     if(!active||!dirty)return false;
     try{mpv.command("osd-overlay",[ID,"none",""]);dirty=false;last="";return true;}catch(e){return false;}
   }
-  function start(){active=true;supported=null;last="";clear();}
+  function start(){active=true;supported=null;last="";clear();if(bitmap)bitmap.start();}
   function render(d,status,progress){
     if(!active)return false;
     try{
@@ -52,12 +54,12 @@ function create(mpv){
       const w=Number(mpv.getNumber("osd-width")),h=Number(mpv.getNumber("osd-height"));
       if(!(w>0&&h>0))return false;
       const width=Math.max(480,Math.min(2560,Math.round(720*w/h)));
-      const payload=build(d,status,progress,width);
+      const payload=build(d,status,bitmap?null:progress,width);
       if(!payload){clear();return false;}
       const sig=width+"\n"+payload;
-      if(sig===last)return true;
+      if(sig===last){if(bitmap)bitmap.render(d,w,h);return true;}
       mpv.command("osd-overlay",[ID,"ass-events",payload,String(width),"720","0"]);
-      dirty=true;last=sig;return true;
+      dirty=true;last=sig;if(bitmap)bitmap.render(d,w,h);return true;
     }catch(e){return false;}
   }
   return {start,suspend,clear,render};
