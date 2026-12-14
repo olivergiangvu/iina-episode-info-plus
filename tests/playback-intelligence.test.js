@@ -69,3 +69,15 @@ assert(p.publishStatus(m,p.snapshot(m),{...value,provenance:"preflight-verified"
 assert.equal(p.readStatus(m,id,t+5).provenance,"preflight-verified");
 const noWrite=mock();noWrite.set=()=>{};
 assert.equal(p.publishStatus(noWrite,p.snapshot(noWrite),value,t+4),false,"silent native rejection must not report success");
+
+const diag=mock();
+assert.equal(p.inspectStatus(diag,id,t).reason,"no-peer-record");
+assert.equal(p.inspectStatus(diag,null,t).reason,"local-identity-unavailable");
+assert(p.publishStatus(diag,p.snapshot(diag),value,t));
+assert.equal(p.inspectStatus(diag,id,t+1).reason,"received");
+assert.equal(p.inspectStatus(diag,{...id,episode:5},t+1).reason,"identity-conflict");
+assert.equal(p.inspectStatus(diag,id,t+8000).reason,"record-expired");
+diag.props["playlist/0/id"]="9";
+assert.equal(p.inspectStatus(diag,id,t+1).reason,"different-playback-entry");
+p.suspend();assert.equal(p.inspectStatus(dead,id,t).reason,"transport-suspended");assert.equal(nativeCalls,0);p.resume();
+console.log("PASS: bounded receiver diagnostics preserve identity and teardown safeguards");
