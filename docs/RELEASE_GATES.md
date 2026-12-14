@@ -14,6 +14,8 @@
 | Intro / recap / credits skip | release contract / upstream tests | UI pill, skip seek and cancellation on next file |
 | OpenSubtitles/SubDL/Wyzie integration | release contract / source checks | Load an external subtitle; selected track remains correct |
 | **EP+ → mpv albumart → IINA native Now Playing** | **now-playing-integration.test.js + archive verifier** | **Verified poster in Control Center; correct title, progress, play/pause/seek; no duplicate or stale image** |
+| Native PiP rich metadata and adaptive layout | pip-compact / pip-bitmap / pip-rich tests and package verification | Poster, synopsis, cast, resize, no overlap, pause/resume and media switch |
+| Native PiP skip cue | pip-skip-hint tests | Cue within verified segment, Option+S, no stale cue; native controls remain unchanged |
 | New-media cleanup | stale-request test / capability contract | Switch episode while poster is downloading, no old art follows |
 | Packaging + permissions + plugin identity | `verify-plugin-package.js` | Replace existing EP+ without losing plugin configuration |
 
