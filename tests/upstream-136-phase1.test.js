@@ -48,8 +48,9 @@ const plain=x=>JSON.parse(JSON.stringify(x));
    animeEntryFor:async()=>null,segmentsFromApis:()=>new Promise(r=>{release=r}),
    mergeSegments:x=>x,reportSkip:(i,list)=>reported.push({i,list})
  });
- vm.runInContext(section("function syncOverlay()","// Skip intro / recap / credits")+section("var segmentRequestSequence = 0;","// Lets the sidebar"),life);
+ vm.runInContext(section("var overlayClickState = null;","// Skip intro / recap / credits")+section("var segmentRequestSequence = 0;","// Lets the sidebar"),life);
  life.syncOverlay();assert.equal(clicks.at(-1),false);assert.equal(visible.at(-1),false);
+ life.syncOverlay();assert.equal(clicks.length,1,"Avoid repeating native hit-testing calls");
  life.skipVisible=true;life.syncOverlay();assert.equal(clicks.at(-1),true);
  life.skipVisible=false;life.cardVisible=true;life.syncOverlay();assert.equal(clicks.at(-1),false);assert.equal(visible.at(-1),true);
  let pending=life.resolveSegments(old);life.currentEpisode=next;
@@ -63,6 +64,8 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(life.segments[0].end,80);assert.equal(watchers,1);
  assert.equal(reported.length,1);
  assert(src.includes('"User-Agent": APP_USER_AGENT'));
+ assert(src.includes('event.on("iina.window-will-close"'));
+ assert(src.slice(src.indexOf('event.on("iina.window-will-close"')).includes("stopTimeWatcher();"));
  assert(src.includes("stopTimeWatcher();\n    hideOverlay();"));
  console.log("PASS: split-season mapping, refusal cases, stale skip lifecycle, overlay hit-testing and provider header");
 })().catch(e=>{console.error(e);process.exitCode=1});
