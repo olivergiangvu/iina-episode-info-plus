@@ -29,6 +29,7 @@ jobs:
           node --check pip-compact.js
           node --check pip-bitmap.js
           node --check pip-rich.js
+          node --check pip-skip-hint.js
           node --check tests/aio-identity-sidecar.test.js
           node --check tests/aio-sidecar-integration.test.js
           node --check tests/learned-episode-identity.test.js
@@ -56,6 +57,7 @@ jobs:
           node tests/pip-compact.test.js
           node tests/pip-bitmap.test.js
           node tests/pip-rich.test.js
+          node tests/pip-skip-hint.test.js
       - name: Permanent capability and native Now Playing regression gates
         run: |
           node tests/release-capabilities.test.js
@@ -66,7 +68,7 @@ jobs:
           mkdir -p dist
           V="$(node -p 'require("./Info.json").version')"
           OUT="dist/Episode-Info-Plus-$V.iinaplgz"
-          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js pip-compact.js pip-bitmap.js pip-rich.js sidebar.html overlay.html LICENSE
+          zip -q -r "$OUT" Info.json main.js episode-plus-identity.js episode-plus-tvmaze.js episode-plus-http.js episode-plus-aios.js epplus-now-playing.js trusted-series-aliases.js aio-identity-sidecar.js shared-verified-identity.js pip-compact.js pip-bitmap.js pip-rich.js pip-skip-hint.js sidebar.html overlay.html LICENSE
           unzip -tq "$OUT"
           node scripts/verify-plugin-package.js "$OUT"
       - uses: actions/upload-artifact@v4
@@ -152,15 +154,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(node -p 'require("./Info.json").version')" = 1.5.0-beta.2
-          test "$(node -p 'require("./Info.json").ghVersion')" = 50
-          TAG=v1.5.0-beta.2
-          ASSET=Episode-Info-Plus-1.5.0-beta.2.iinaplgz
+          test "$(node -p 'require("./Info.json").version')" = 1.5.0-rc.1
+          test "$(node -p 'require("./Info.json").ghVersion')" = 51
+          TAG=v1.5.0-rc.1
+          ASSET=Episode-Info-Plus-1.5.0-rc.1.iinaplgz
           test -s "dist/$ASSET"
           node scripts/verify-plugin-package.js "dist/$ASSET"
           if gh release view "$TAG" >/dev/null 2>&1; then echo "Immutable prerelease already exists"; exit 0; fi
           (cd dist && sha256sum "$ASSET" > SHA256SUMS.txt)
-          gh release create "$TAG" "dist/$ASSET" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus $TAG — PiP rich metadata" --notes-file docs/releases/v1.5.0-beta.2.md --prerelease --latest=false
+          gh release create "$TAG" "dist/$ASSET" dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Episode Info Plus $TAG — Cinematic PiP refinement" --notes-file docs/releases/v1.5.0-rc.1.md --prerelease --latest=false
           CHECK="$(mktemp -d)"
           gh release download "$TAG" --dir "$CHECK"
           (cd "$CHECK" && sha256sum -c SHA256SUMS.txt)

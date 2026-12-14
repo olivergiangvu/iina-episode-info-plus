@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.5.0-beta.2 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.5.0-rc.1 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -14,6 +14,7 @@ const pipCompact = require("./pip-compact.js").create(iina.mpv, {
   getPoster: function(info) { return nowPlayingProbe && nowPlayingProbe.getCachedPoster(info); },
   log: function(msg) { iina.console.log("[EpInfo] PiP bitmap: " + msg); }
 });
+const pipSkipHint = require("./pip-skip-hint.js").create(iina.mpv);
 var pipActive=false,pipLive=false;
 var peerGeneration=0;
 peerIdentity.suspend();
@@ -697,6 +698,7 @@ function showSkip(seg) {
   overlay.postMessage("showSkip", { label: SEGMENT_LABELS[seg.kind] || "Skip" });
   syncOverlay();
   // syncOverlay owns hit-testing.
+  refreshPipSkipHint();
 }
 
 // Reachable from the overlay button, the Plugins menu and Alt+S.
@@ -739,6 +741,7 @@ function hideSkip() {
   skipVisible = false;
   overlay.postMessage("hideSkip", {});
   syncOverlay();
+  refreshPipSkipHint();
 }
 
 // Follows time-pos instead of a timer, which would drift while paused or after a seek
@@ -2084,9 +2087,16 @@ var trackerStatusSignature="";
 function currentTrackerStatus(){
   return peerIdentity.readStatus(iina.mpv,localPeerIdentity());
 }
+// Read-only native PiP skip cue. Never intercept mouse events or seek automatically.
+function refreshPipSkipHint(){
+  if(!pipLive)return;
+  if(!pipActive||!cineOptions.pip||!skipEnabled||!skipVisible||!activeSegment||core.status.paused){pipSkipHint.clear();return;}
+  pipSkipHint.render(activeSegment);
+}
 // Reuse the existing local discovery tick, no provider polling or new timers.
 function refreshPipCompact(){
   if(!pipLive)return;
+  refreshPipSkipHint();
   if(!pipActive||!cineOptions.pip||!overlayEnabled||!cardVisible||!currentEpisode||!core.status.paused){pipCompact.clear();return;}
   var richCast = typeof cardExtras !== "undefined" && cardCast && cardExtras.key === extrasKey(currentEpisode) ? cardExtras.cast : null;
   pipCompact.render(currentEpisode,cineOptions.tracker!==false?currentTrackerStatus():null,cinematicProgress(),{synopsis:cineOptions.synopsis!==false,cast:richCast});
@@ -2980,7 +2990,7 @@ event.on("iina.window-loaded", function() {
 });
 
 event.on("iina.file-loaded", function() {
-  pipLive=true;pipCompact.start();
+  pipLive=true;pipCompact.start();pipSkipHint.start();
   peerIdentity.resume();
   invalidatePeer();
   ++autoRequestSequence;
@@ -3014,6 +3024,7 @@ event.on("iina.file-loaded", function() {
 });
 
 event.on("mpv.pause.changed", function() {
+  refreshPipSkipHint();
   if (core.status.paused) {
     if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = null; }
     if (!overlayEnabled) return;
@@ -3032,7 +3043,7 @@ event.on("mpv.pause.changed", function() {
 });
 
 event.on("iina.pip.changed",function(on){pipActive=on===true;refreshPipCompact();});
-function suspendPipCompact(){pipLive=false;pipCompact.suspend();}
+function suspendPipCompact(){pipLive=false;pipCompact.suspend();pipSkipHint.suspend();}
 event.on("iina.file-started",suspendPipCompact);
 event.on("mpv.end-file",function(){suspendPipCompact();peerIdentity.suspend();invalidatePeer();stopPeerDiscovery();});
 // Shutdown can arrive after IINA has already destroyed its native mpv handle.
