@@ -1,4 +1,4 @@
-// IINA Plugin: Episode Info Plus v1.3.8-beta.4 — provider and overlay hardening
+// IINA Plugin: Episode Info Plus v1.3.8-beta.5 — provider and overlay hardening
 
 const { core, event, utils, file, menu } = iina;
 const episodePlusIdentity = require("./episode-plus-identity.js");
@@ -75,7 +75,7 @@ var HTTP_TIMEOUT_MS = 10000; // per-call budget
 
 // OpenSubtitles needs a User-Agent like "AppName vX.Y.Z" or it throttles requests
 var OS_USER_AGENT = "EpisodeInfo v1.3.8"; // keep the existing OpenSubtitles app name and numeric version
-var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8-beta.4";
+var APP_USER_AGENT = "EpisodeInfoPlus/1.3.8-beta.5";
 
 // Lazy IMDB id resolver: show-level and episode-level ids from TMDB
 async function resolveImdbIds(d, tmdbKey) {
@@ -2040,6 +2040,15 @@ async function verifiedPeerInfo(v){
   }
   return {info:info,identity:{kind:v.kind,tmdb:Number(d.id),imdb:String(d.imdb||""),year:alYearOf(d.date)||null,season:v.season,episode:v.episode}};
 }
+function peerEvidenceMatches(v){
+  var h=alHints(),ids=episodePlusIdentity.inspectUrls(h),side=alAioIdentityContext(h),aios=episodePlusAios.extract(h);
+  if(!v||ids.conflict||(ids.type&&ids.type!==v.kind)||(ids.tmdb&&ids.tmdb!==v.tmdb)||
+     (ids.imdb&&ids.imdb!==v.imdb)||(ids.season!=null&&ids.season!==v.season)||
+     (ids.episode!=null&&ids.episode!==v.episode)||(aios&&aios.conflict))return false;
+  if(side&&(v.kind!=="episode"||(side.tmdb&&side.tmdb!==v.tmdb)||(side.imdb&&side.imdb!==v.imdb)||
+      side.season!==v.season||side.episode!==v.episode||(side.year&&v.year&&side.year!==v.year)))return false;
+  return true;
+}
 async function shareUserSelection(info){
   invalidatePeer();
   var generation=peerGeneration,source=peerIdentity.snapshot(iina.mpv);
@@ -2047,22 +2056,20 @@ async function shareUserSelection(info){
   var v=peerIdentity.identity({kind:info.isMovie?"movie":"episode",tmdb:Number(info.tmdbId),
     imdb:info.isMovie?info.imdbId:info.parentImdbId,season:info.season,episode:info.episode});
   var out=await verifiedPeerInfo(v);
-  if(out&&generation===peerGeneration&&currentEpisode&&extrasKey(currentEpisode)===extrasKey(info))
+  if(out&&generation===peerGeneration&&currentEpisode&&extrasKey(currentEpisode)===extrasKey(info)&&peerEvidenceMatches(out.identity))
     peerIdentity.publish(iina.mpv,"episode",source,out.identity);
 }
 async function useTraktPeer(){
   var peer=peerIdentity.read(iina.mpv,"trakt");
   if(!peer){log("No current Trakt+ confirmed identity");return;}
   var generation=++peerGeneration,forUrl=currentVideoUrl,v=peer.identity;
-  var ids=episodePlusIdentity.inspectUrls(alHints()),side=alAioIdentityContext(alHints());
-  if(ids.conflict||(ids.imdb&&ids.imdb!==v.imdb)||(ids.season!=null&&ids.season!==v.season)||
-     (ids.episode!=null&&ids.episode!==v.episode)||(side&&(side.tmdb!==v.tmdb||side.season!==v.season||side.episode!==v.episode))){
+  if(!peerEvidenceMatches(v)){
     log("Trakt+ identity conflicts with playback evidence");return;
   }
   var out=await verifiedPeerInfo(v);
   var latest=peerIdentity.read(iina.mpv,"trakt");
   if(!out||generation!==peerGeneration||forUrl!==currentVideoUrl||!latest||
-     latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)){log("Trakt+ identity could not be verified for current playback");return;}
+     latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)||!peerEvidenceMatches(out.identity)){log("Trakt+ identity could not be verified for current playback");return;}
   ++autoRequestSequence;++alAioRetrySequence;clearCandidatePrompt();
   sidebar.postMessage("peerPicked",{url:forUrl,info:out.info});
 }
