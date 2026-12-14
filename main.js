@@ -276,17 +276,6 @@ function resumeCinematic() {
 }
 // Candidates are suggestions only, from existing Plus verified episode/runtime
 // checks. No new automatic acceptance rule, no tracker write, no raw URL in UI.
-function candidateInfos(fits) {
-  var seen={}, result=[];
-  (Array.isArray(fits)?fits:[]).forEach(function(f){
-    var x=f&&f.info;
-    if (!x || x.metadataPending || !/^\d+$/.test(String(x.tmdbId||""))) return;
-    if (!x.isMovie && !(Number.isInteger(x.season)&&x.season>0&&Number.isInteger(x.episode)&&x.episode>0)) return;
-    var key=[!!x.isMovie,x.tmdbId,x.season,x.episode].join(":");
-    if (!seen[key] && result.length<3) {seen[key]=true;result.push(x);}
-  });
-  return result;
-}
 function hideCandidatePrompt() {
   if (!askVisible) return;
   askVisible=false;
@@ -1325,6 +1314,17 @@ function alRuntimeDisambiguate(fits, seconds, episodeCount, exhaustive) {
   return close.length === 1 ? close[0] : null;
 }
 
+function candidateInfos(fits) {
+  var seen={}, result=[];
+  (Array.isArray(fits)?fits:[]).forEach(function(f){
+    var x=f&&f.info;
+    if (!x || x.metadataPending || !/^\d+$/.test(String(x.tmdbId||""))) return;
+    if (!x.isMovie && !(Number.isInteger(x.season)&&x.season>0&&Number.isInteger(x.episode)&&x.episode>0)) return;
+    var key=[!!x.isMovie,x.tmdbId,x.season,x.episode].join(":");
+    if (!seen[key] && result.length<3) {seen[key]=true;result.push(x);}
+  });
+  return result;
+}
 function alNotSure(reason, query, fits) { return { info: null, reason: reason, query: query || "", candidates: fits ? candidateInfos(fits) : [] }; }
 
 function alTvInfo(d, sd, ep, season) {
