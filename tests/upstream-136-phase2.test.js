@@ -15,7 +15,7 @@ let ctx=vm.createContext({
   overlay:{setClickable:v=>clicks.push(v),postMessage:(k,d)=>messages.push([k,d]),show:()=>{},hide:()=>{}},
   sidebar:{postMessage:(k,d)=>messages.push([k,d])},log:()=>{},errStr:String
 });
-vm.runInContext(section("var overlayClickState = null;","// Skip intro / recap / credits"),ctx);
+vm.runInContext(section("var overlayClickState = null;","// Skip intro / recap / credits")+section("function candidateInfos(fits)","function alNotSure("),ctx);
 let a={tmdbId:"10",showTitle:"Example",season:1,episode:2,airDate:"1997-01-01"};
 let b={...a,tmdbId:"11",airDate:"2026-01-01"};
 assert.equal(ctx.candidateInfos([{info:a},{info:b},{info:a},{info:{...a,metadataPending:true}},{info:{...a,episode:0}}]).length,2);
