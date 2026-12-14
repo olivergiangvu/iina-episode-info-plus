@@ -459,7 +459,17 @@
 /* Cinematic and candidate layers are isolated from the existing card themes. */
   #cine,#ask { position:fixed; inset:0; display:none; pointer-events:none; color:white; }
   #cine { background:linear-gradient(to bottom,transparent 8%,rgba(0,0,0,.28) 35%,rgba(0,0,0,var(--bg-opacity)) 66%,#08090b 100%); }
-  #cine-content { position:absolute; bottom:5%; left:5%; right:5%; display:flex; align-items:flex-end; gap:3vw; }
+  #cine-content { position:absolute; bottom:5%; left:5%; right:5%; display:flex; align-items:flex-end; gap:3vw; max-height:90%; }
+  /* Reserve a bottom zone for the native floating OSC without modifying IINA.
+     Native OSC can be moved, so the user can turn this setting off. */
+  #cine[data-safe-area="true"] #cine-content { bottom:clamp(76px,23vh,170px); max-height:calc(100% - clamp(76px,23vh,170px) - 12px); }
+  #cine[data-safe-area="true"] { background:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.25) 20%,rgba(0,0,0,var(--bg-opacity)) 52%,#08090b 100%); }
+  #cine-content,#cine-copy { box-sizing:border-box; }
+  #cine-copy { overflow:hidden; }
+  @media(max-width:640px){#cine-content{gap:2vw;left:4%;right:4%}#cine-cast .cine-person{flex:1 1 42%;max-width:48%}#cine-title{font-size:clamp(18px,4.6vw,32px)}#cine-art{width:clamp(40px,11vw,90px)}}
+  @media(max-height:480px){#cine-title{font-size:clamp(18px,4.1vw,36px);margin:3px 0}#cine-overview{-webkit-line-clamp:1;margin:4px 0}#cine-actions{margin:5px 0}#cine-cast{margin:4px 0}#cine-track{margin:4px 0}#cine-art{max-height:25vh}}
+  @media(max-height:340px){#cine[data-safe-area="true"] #cine-content{bottom:clamp(52px,21vh,76px);max-height:calc(100% - clamp(52px,21vh,76px) - 8px)}#cine-cast img{width:22px;height:22px}#cine-cast{gap:3px}#cine button{padding:5px 8px}#cine-title{font-size:20px;-webkit-line-clamp:1}#cine-series,#cine-meta,#cine-clock{font-size:10px}#cine-overview{font-size:10px}#cine-next{margin:2px 0}}
+  @media(max-height:240px){#cine-art,#cine-overview{display:none!important}#cine-cast .cine-person{flex:1 1 20%;max-width:25%}#cine-cast img,#cine-cast i{display:none}#cine-cast b{font-size:9px}#cine-title{font-size:16px}#cine[data-safe-area="true"] #cine-content{bottom:42px;max-height:calc(100% - 46px)}}
   #cine-art { width:clamp(65px,13vw,160px); max-height:32vh; object-fit:contain; border-radius:8px; box-shadow:0 10px 24px #0008; }
   #cine-copy { flex:1; min-width:0; text-shadow:0 2px 8px #000; }
   #cine-series { font-size:clamp(11px,1.6vw,22px); font-weight:600; letter-spacing:.04em; color:#d4d4d4; }
@@ -730,6 +740,7 @@ function renderCinematicCast(people){
 }
 function renderCinematic(d){
   var o=d.cineOptions||{}, art=ui("cine-art");
+  ui("cine").setAttribute("data-safe-area",String(o.safeArea!==false));
   ui("cine-series").textContent=d.isMovie?"":d.showTitle||"";
   ui("cine-title").textContent=d.epTitle||d.showTitle||"";
   ui("cine-meta").textContent=[d.code,d.airDate,d.rating?"★ "+d.rating:""].filter(Boolean).join(" · ");
