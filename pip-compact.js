@@ -17,7 +17,7 @@ function build(d,status,progress,width){
   function rect(x,y,w,h,color,alpha){lines.push("{\\an7\\pos("+x+","+y+")\\bord0\\shad0\\1c&H"+color+"&\\1a&H"+alpha+"&\\p1}m 0 0 l "+w+" 0 "+w+" "+h+" 0 "+h+"{\\p0}");}
   function text(x,y,sz,color,t,bold){if(t)lines.push("{\\an7\\pos("+x+","+y+")\\fnHelvetica Neue\\fs"+sz+"\\bord0\\shad0\\1c&H"+color+"&\\b"+(bold?1:0)+"\\q2}"+t);}
   const labels={ready:"Resume verified",protected:"Resume protected",checking:"Checking resume",disabled:"Tracking off",disconnected:"Not connected",deferred:"API cooldown / offline",failed:"Resume check unavailable",queued:"Queued",conflict:"Different media identity"};
-  const line=status&&Object.hasOwn(labels,status.state)?"Trakt+ · "+labels[status.state]:"";
+  const line=status&&Object.prototype.hasOwnProperty.call(labels,status.state)?"Trakt+ · "+labels[status.state]:"";
   const duration=Number(progress&&progress.duration),position=Number(progress&&progress.position);
   const valid=Number.isFinite(duration)&&duration>0&&Number.isFinite(position)&&position>=0;
   const ratio=valid?Math.min(1,position/duration):0;
