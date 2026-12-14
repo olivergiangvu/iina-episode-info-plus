@@ -8,9 +8,9 @@ Maintained as an independent fork of [Zain Imam's Episode Info](https://github.c
 
 ## Episode Info Plus features
 
-**Installed beta observation (2026-12-14):** the audited Mac has `1.3.5-beta.2` (`ghVersion` 30), matching the [beta source tag](https://github.com/olivergiangvu/iina-episode-info-plus/tree/v1.3.5-beta.2). Installed `main.js` SHA-256 exactly matches the beta.2 source tag. This is not the published Stable; the complete installable package and protected-feature acceptance still require verification. Do not downgrade a working beta solely to match the stable version label. Proposed next stable: `1.3.6`, `ghVersion` greater than 30, subject to the release policy.
+**Current Stable: [v1.3.7](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.7)** (`ghVersion` 32), published 2026-12-14 after owner acceptance of installed v1.3.5-beta.2, consolidated CI and verified complete package. Includes verified identity handoff and learned aliases while preserving native Now Playing, subtitles, Skip Intro and existing overlay. [Release notes](docs/releases/v1.3.7.md). **Do not install v1.3.6:** its incomplete parallel-publisher package has been retired as a historical prerelease. The audited Mac remains on beta.2 until explicitly updated.
 
-**Current Stable: [v1.3.5](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.5)** — promoted 12 November 2026 after CI and user-reported Mac verification. Restores verified TMDB poster artwork in native macOS Now Playing via mpv attached pictures, preserves v1.3.4 matching and adds permanent package/regression gates. [Release notes](docs/releases/v1.3.5.md). v1.3.4 is retained as a historical, non-compliant prerelease, not recommended for installation.
+**Previous Stable: [v1.3.5](https://github.com/olivergiangvu/iina-episode-info-plus/releases/tag/v1.3.5)** — promoted 12 November 2026 after CI and user-reported Mac verification. Restores verified TMDB poster artwork in native macOS Now Playing via mpv attached pictures, preserves v1.3.4 matching and adds permanent package/regression gates. [Release notes](docs/releases/v1.3.5.md). v1.3.4 is retained as a historical, non-compliant prerelease, not recommended for installation.
 
 **Historical v1.3.4 — year-aware StremThru filenames and AIOStreams HLS title recognition.** In addition to the beta.1 release-year and episode verification, this release supports a clean IINA player label such as `Hell Barrister · S01E01 · Episode 1` for opaque HLS streams, without treating random `.m3u8` tokens as movie titles. A provider must still verify the exact episode. Field-tested with AIOStreams and IINA. [Full release notes](docs/releases/v1.3.4.md).
 
@@ -65,9 +65,9 @@ Open **IINA → Settings/Preferences → Plugins → Install from GitHub** and e
 https://github.com/olivergiangvu/iina-episode-info-plus
 ```
 
-Or install the `.iinaplgz` file from [Releases](https://github.com/olivergiangvu/iina-episode-info-plus/releases). Current documented stable: **1.3.5**. The plugin identifier remains `io.github.olivergiangvu.iinaepisodeinfoplus`, so it can replace the earlier Plus beta, while original Episode Info and Trakt+ have separate identifiers.
+Or install the `.iinaplgz` file from [Releases](https://github.com/olivergiangvu/iina-episode-info-plus/releases). Current published stable: **1.3.7**. The plugin identifier remains `io.github.olivergiangvu.iinaepisodeinfoplus`, so it can replace the earlier Plus beta, while original Episode Info and Trakt+ have separate identifiers.
 
-GitHub auto-updates use `ghRepo: olivergiangvu/iina-episode-info-plus` and a monotonic integer `ghVersion` (currently **28** for v1.3.5 Stable). **Manually reinstall the new package once** if your previous beta had no `ghRepo`; automatic version checks then follow this repository.
+GitHub auto-updates use `ghRepo: olivergiangvu/iina-episode-info-plus` and a monotonic integer `ghVersion` (currently **32** for v1.3.7 Stable). **Manually reinstall the new package once** if your previous beta had no `ghRepo`; automatic version checks then follow this repository.
 
 ## Preserving settings
 
@@ -94,7 +94,7 @@ Provisional IMDb + filename association is not yet proof that the provider ID be
 
 ## Development and releases
 
-Changes are validated in a branch and PR before merging into `main`. CI tests matching fixtures, UI scripts and `.iinaplgz` archive integrity. New plugin versions must increase both `version` and integer `ghVersion`; the release workflow publishes the matching stable or prerelease artifact after a merge to `main`.
+Changes are validated in a branch and PR before merging into `main`. CI tests matching fixtures, UI scripts and `.iinaplgz` archive integrity. New plugin versions must increase both `version` and integer `ghVersion`; the canonical verified CI publisher publishes only the explicitly approved Stable after a merge to `main`. The obsolete parallel publisher is retired.
 
 ## Attribution
 
