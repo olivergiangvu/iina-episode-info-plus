@@ -8,6 +8,9 @@ const episodePlusAios = require("./episode-plus-aios.js");
 const episodePlusNP = require("./epplus-now-playing.js");
 const trustedSeriesAliases = require("./trusted-series-aliases.js");
 const aioIdentitySidecar = require("./aio-identity-sidecar.js");
+const peerIdentity = require("./shared-verified-identity.js");
+var peerGeneration=0;
+function invalidatePeer(){++peerGeneration;peerIdentity.clear(iina.mpv,"episode");}
 // Messages to the overlay and sidebar go through messageSafe()
 const overlay = safeMessenger(iina.overlay, ["loadFile", "onMessage", "show", "hide", "setClickable"]);
 const sidebar = safeMessenger(iina.sidebar, ["loadFile", "onMessage"]);
@@ -2018,6 +2021,51 @@ function cardExtrasChanged() {
   }
 }
 
+// Explicit selections only; never export provisional or automatic guesses.
+async function verifiedPeerInfo(v){
+  var duration=alSeconds();
+  if(!(duration>0)||!tmdbKey||!v)return null;
+  var d=v.kind==="episode"?await alTvDetails(v.tmdb):await alMovieDetails(v.tmdb);
+  if(!d||Number(d.id)!==v.tmdb||(v.imdb&&String(d.imdb||"").toLowerCase()!==v.imdb)||
+     (v.year&&alYearOf(d.date)!==v.year))return null;
+  var info;
+  if(v.kind==="episode"){
+    if(!d.seasons.includes(v.season))return null;
+    var sd=await alSeason(d.id,v.season),ep=sd&&sd.episodes.find(function(x){return x.n===v.episode;});
+    if(!ep||!(ep.runtime>0)||!alLengthFits(duration,ep.runtime,1))return null;
+    info=alTvInfo(d,sd,ep,v.season);
+  }else{
+    if(!(d.runtime>0)||!alLengthFits(duration,d.runtime,1))return null;
+    info=alMovieInfo(d);
+  }
+  return {info:info,identity:{kind:v.kind,tmdb:Number(d.id),imdb:String(d.imdb||""),year:alYearOf(d.date)||null,season:v.season,episode:v.episode}};
+}
+async function shareUserSelection(info){
+  invalidatePeer();
+  var generation=peerGeneration,source=peerIdentity.snapshot(iina.mpv);
+  if(!source||!info||info.metadataPending)return;
+  var v=peerIdentity.identity({kind:info.isMovie?"movie":"episode",tmdb:Number(info.tmdbId),
+    imdb:info.isMovie?info.imdbId:info.parentImdbId,season:info.season,episode:info.episode});
+  var out=await verifiedPeerInfo(v);
+  if(out&&generation===peerGeneration&&currentEpisode&&extrasKey(currentEpisode)===extrasKey(info))
+    peerIdentity.publish(iina.mpv,"episode",source,out.identity);
+}
+async function useTraktPeer(){
+  var peer=peerIdentity.read(iina.mpv,"trakt");
+  if(!peer){log("No current Trakt+ confirmed identity");return;}
+  var generation=++peerGeneration,forUrl=currentVideoUrl,v=peer.identity;
+  var ids=episodePlusIdentity.inspectUrls(alHints()),side=alAioIdentityContext(alHints());
+  if(ids.conflict||(ids.imdb&&ids.imdb!==v.imdb)||(ids.season!=null&&ids.season!==v.season)||
+     (ids.episode!=null&&ids.episode!==v.episode)||(side&&(side.tmdb!==v.tmdb||side.season!==v.season||side.episode!==v.episode))){
+    log("Trakt+ identity conflicts with playback evidence");return;
+  }
+  var out=await verifiedPeerInfo(v);
+  var latest=peerIdentity.read(iina.mpv,"trakt");
+  if(!out||generation!==peerGeneration||forUrl!==currentVideoUrl||!latest||
+     latest.issued!==peer.issued||JSON.stringify(latest.identity)!==JSON.stringify(v)){log("Trakt+ identity could not be verified for current playback");return;}
+  ++autoRequestSequence;++alAioRetrySequence;clearCandidatePrompt();
+  sidebar.postMessage("peerPicked",{url:forUrl,info:out.info});
+}
 // Sidebar handlers
 function registerSidebarHandlers() {
 
@@ -2044,6 +2092,7 @@ function registerSidebarHandlers() {
   // Only explicit sidebar selections may teach an origin-bound mapping.
   // Restores and Automatic Lookup emit "episodeSelected", never this event.
   sidebar.onMessage("episodeUserSelected", function(info) {
+    shareUserSelection(info).catch(function(){log("Shared identity verification unavailable");});
     ++autoRequestSequence;
     ++alAioRetrySequence;
     clearCandidatePrompt();
@@ -2053,6 +2102,7 @@ function registerSidebarHandlers() {
   });
 
   sidebar.onMessage("clearEpisode", function() {
+    invalidatePeer();
     clearCandidatePrompt();
     ++autoRequestSequence;
     nowPlayingProbe.invalidate();
@@ -2828,6 +2878,8 @@ try {
   iina.console.log("[EpInfo] menu item failed: " + errStr(e));
 }
 
+try {menu.addItem(menu.item("Use confirmed Trakt+ match",function(){useTraktPeer().catch(function(){log("Trakt+ verification unavailable");});}));}catch(e){}
+
 // Events
 event.on("iina.window-loaded", function() {
   overlay.loadFile("overlay.html");
@@ -2839,6 +2891,7 @@ event.on("iina.window-loaded", function() {
 });
 
 event.on("iina.file-loaded", function() {
+  invalidatePeer();
   ++autoRequestSequence;
   clearCandidatePrompt();
   nowPlayingProbe.invalidate();
@@ -2888,6 +2941,7 @@ event.on("mpv.pause.changed", function() {
 
 // Close the native overlay and invalidate outstanding work before the window dies.
 event.on("iina.window-will-close", function() {
+  invalidatePeer();
   ++autoRequestSequence;
   clearCandidatePrompt();
   ++segmentRequestSequence;
