@@ -47,6 +47,7 @@ jobs:
           node tests/upstream-136-phase2.test.js
           node tests/cinematic-cast.test.js
           node tests/shared-verified-identity.test.js
+          node tests/stable-readiness.test.js
       - name: Permanent capability and native Now Playing regression gates
         run: |
           node tests/release-capabilities.test.js
